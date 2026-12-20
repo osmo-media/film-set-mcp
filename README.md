@@ -155,6 +155,7 @@ home for ARRI support here.
 - **The Web Remote has no login.** Anyone on the same network as the camera can change its settings.
 - **It hands out WiFi passwords.** The camera's status includes, in clear text, the password of the WiFi network it joined and its own hotspot password. This server redacts them. Other software on your network will not. Prefer a network you control, and turn the camera's WiFi off when you are done.
 - **No picture.** The Web Remote carries no image, live or still. An agent can read the camera but cannot see the frame. That needs SDI capture or CAP.
+- **Clips do not come off over the network.** The driver lists the clips on the card, but ARRI offers no clip download: its manuals describe the network as remote control only and point to a card reader for footage, and the published CAP feature list (1.17) has a clip list, the ALE file and JPG frame grabs but no file transfer. Offload the card.
 - **Do not hammer it.** In testing, about eight changes a second for a minute (frame rate among them) left an AMIRA out of standby and refusing to roll until it was power cycled. The driver now leaves at least 0.3 seconds between writes. Treat frame rate changes with care.
 
 ## RED cameras
