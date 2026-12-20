@@ -79,13 +79,36 @@ white balance and start and end timecode. **seen**
   is on but not connected, or when clips are still going up. **seen** with
   upload off. The status text while connected and uploading has not been seen,
   so the "not connected" alert is a **guess** about which words mean healthy.
-- The camera also runs an FTPS file server on port 21 for pulling clips
-  (`Menu > Communication > FTPS` shows the login). The driver does not use it. **seen** (port answers and asks for a login)
+
+### Pulling clips over the network
+
+The camera runs an FTPS file server on port 21. `Menu > Communication > FTPS`
+shows the user name and password and has a Media Access switch. **seen** on a
+KOMODO 6K, firmware 1.7.5, over WiFi:
+
+- Explicit TLS works. The camera signs its own certificate, so a client cannot
+  verify it.
+- The data connection must reuse the control connection's TLS session, or the
+  transfer is refused. Plain `ftplib.FTP_TLS` does not do that; see the small
+  subclass in `tools/red_pull.py`.
+- Without a login the server answers `530 Login incorrect`.
+- Layout: `/media/<reel>.RDM/<clip>.RDC/<clip>_001.mov` (or `.R3D`), next to a
+  small `.rtn` thumbnail file.
+- Speed: one 1.3 GB ProRes clip came down at about 22 MB per second on office
+  WiFi, and the file size matched. One measurement, one network.
+
+`tools/red_pull.py` pulls every clip and skips what it already has:
+
+```
+python3 tools/red_pull.py 192.168.1.51 ~/Desktop/clips --open
+```
+
+This is a script, not a tool on the server, so an agent cannot start a large
+copy by accident and the login never sits in the server's config.
 
 ## Not done yet
 
 - Audio levels.
-- Pulling files off the camera.
 - KOMODO-X and V-RAPTOR. Same protocol by RED's account, not tried here.
 - The camera can also be shut down, restarted and its media formatted over
   RCP2. The driver has no path to any of those.
