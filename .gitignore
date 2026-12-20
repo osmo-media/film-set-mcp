@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.pyc
+dist/
+.pytest_cache/
+uv.lock
+# Live camera dumps hold serial numbers and the WiFi password the camera joined with.
+captures/
+*.dump.json
+config.toml

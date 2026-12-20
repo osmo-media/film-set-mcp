@@ -1,0 +1,21 @@
+# Copy to ~/.config/film-set/config.toml (or point FILM_SET_CONFIG at it).
+
+# observe: the agent can only read.
+# operate: the agent can change settings, roll and drive lights.
+mode = "observe"
+
+[[camera]]
+name = "A"
+driver = "arri-webremote"   # AMIRA and ALEXA Mini
+host = "192.168.1.50"       # find it with: film-set discover
+
+# Lights over Art-Net. Untested on hardware so far.
+# [artnet]
+# target = "255.255.255.255"   # or the address of your Art-Net node
+#
+# [[light]]
+# name = "key"
+# universe = 0
+# address = 1                  # DMX start address on the light
+# channels = { intensity = 0, cct = 1 }
+# cct_range = [2700, 6500]     # kelvin at DMX 0 and at DMX 255

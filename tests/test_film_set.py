@@ -1,0 +1,218 @@
+import socket
+import time
+
+import pytest
+from fake_camera import REC_START, REC_STOP, FakeCamera
+
+from film_set_mcp import safety
+from film_set_mcp.devices.arri import ArriCamera
+from film_set_mcp.devices.lights.artnet import ArtNet, Fixture, Rig, dmx_packet
+
+
+@pytest.fixture
+def fake():
+    f = FakeCamera()
+    yield f
+    f.close()
+
+
+def cam(fake, mode=safety.OPERATE):
+    return ArriCamera("A", "127.0.0.1", mode=mode, port=fake.port)
+
+
+def test_status_reads_in_common_units(fake):
+    s = cam(fake).status()
+    assert s["camera"]["model"] == "AMIRA" and s["camera"]["serial"] == 12345
+    assert s["state"] == "standby" and s["can_record"] is True
+    img = s["image"]
+    assert img["ei"] == 800 and img["nd"] == 0.0 and img["shutter_angle"] == 180
+    assert img["codec"] == "ProRes 422 HQ" and img["resolution"] == "UHD 16:9" and img["project_rate"] == "23.976"
+    assert s["timecode"] == "01:02:03"
+    b = next(m for m in s["media"] if m["slot"] == "B")
+    assert b["selected"] and b["status"] == "Ready" and b["remaining_percent"] == 80
+
+
+def test_clips(fake):
+    clips = cam(fake).clips()
+    assert clips == [{"card": "B", "name": "B001C001_260101_TEST.mov", "frames": 2400, "seconds": 100, "fps": 23.976,
+                      "project_rate": "23.976", "codec": "ProRes 422 HQ", "resolution": "UHD 16:9",
+                      "start_timecode": "01:00:00:00"}]
+
+
+def test_set_sends_enum_index_and_confirms(fake):
+    r = cam(fake).set("ei", 1280)
+    assert fake.vars["ExposureIndex"]["value"] == 9            # index of EI_1280
+    assert r["before"] == 800 and r["after"] == 1280 and r["confirmed"]
+    r = cam(fake).set("nd", 1.2)
+    assert fake.vars["NDFilterPosition"]["value"] == 2 and r["after"] == 1.2
+    r = cam(fake).set("shutter_angle", 172.8)
+    assert fake.vars["ShutterNominal"]["value"] == 172.8 and r["confirmed"]
+
+
+def test_observe_mode_blocks_every_change(fake):
+    c = cam(fake, mode=safety.OBSERVE)
+    for attempt in (lambda: c.set("ei", 400), lambda: c.record("start"), lambda: c.set_variable("AudioIsOn", False)):
+        with pytest.raises(safety.Refused):
+            attempt()
+    assert fake.vars["ExposureIndex"]["value"] == 7 and fake.calls == []
+
+
+def test_out_of_range_and_unknown_are_refused(fake):
+    c = cam(fake)
+    with pytest.raises(safety.Refused):
+        c.set("shutter_angle", 400)
+    with pytest.raises(safety.Refused):
+        c.set("codec", "ARRIRAW")
+    assert fake.vars["ShutterNominal"]["value"] == 180
+
+
+def test_record_start_and_stop(fake):
+    c = cam(fake)
+    assert c.record("start") == {"camera": "A", "action": "start", "state": "recording", "confirmed": True}
+    assert c.record("stop")["state"] == "standby"
+    assert fake.calls == [REC_START, REC_STOP]
+
+
+def test_no_setting_changes_while_rolling_except_metadata(fake):
+    c = cam(fake)
+    c.record("start")
+    with pytest.raises(safety.Refused):
+        c.set("ei", 400)
+    with pytest.raises(safety.Refused):
+        c.set_variable("AudioIsOn", False)
+    assert c.set("take", "3")["confirmed"]
+    assert fake.vars["ExposureIndex"]["value"] == 7
+
+
+def test_record_refused_when_card_is_not_ready(fake):
+    fake.vars["CardBStatus"]["value"] = 5          # Full
+    assert cam(fake).status()["can_record"] is False
+    with pytest.raises(safety.Refused):
+        cam(fake).record("start")
+    assert fake.calls == []
+
+
+def test_standby_with_ready_card_can_record_whatever_the_playback_flag_says(fake):
+    fake.vars["RecordingIsPossible"]["value"] = False   # what a real AMIRA reports in standby
+    assert cam(fake).status()["can_record"] is True
+
+
+def test_never_write_list_holds_in_operate_mode(fake):
+    c = cam(fake)
+    for name in ("NetworkWLanClientPassword", "WLanIsOn_Set"):
+        with pytest.raises(safety.Refused):
+            c.set_variable(name, "x")
+    assert fake.vars["NetworkWLanClientPassword"]["value"] == "do-not-leak"
+
+
+def test_passwords_are_redacted_in_reads(fake):
+    found = cam(fake).variables("Password")
+    assert found == {"NetworkWLanClientPassword": "[redacted]", "MessageEventWlanWrongPassword": False}
+
+
+def test_alerts(fake):
+    c = cam(fake)
+    assert [a["code"] for a in c.alerts()] == ["no_lens_data"]
+    fake.vars["CardBCapacityRemainPercent"]["value"] = 8
+    fake.vars["FPSNominal"]["value"] = 48
+    codes = {a["code"]: a["level"] for a in c.alerts()}
+    assert codes["media_low"] == "critical" and codes["off_speed"] == "info"
+    fake.vars["CardBStatus"]["value"] = 5
+    assert {a["code"]: a["level"] for a in c.alerts()}["media_not_ready"] == "critical"
+
+
+def test_camera_refusal_is_reported_not_swallowed(fake):
+    from film_set_mcp.devices.arri import WebRemoteError
+    fake.refuse_sets = True
+    with pytest.raises(WebRemoteError):
+        cam(fake).set("ei", 400)
+
+
+def test_artnet_packet_layout():
+    p = dmx_packet(universe=1, data=bytes([255, 128, 0]), sequence=7)
+    assert p[:8] == b"Art-Net\x00"
+    assert p[8:10] == b"\x00\x50"            # OpDmx, low byte first
+    assert p[10:12] == b"\x00\x0e"           # protocol 14
+    assert p[12] == 7 and p[14:16] == b"\x01\x00"
+    assert p[16:18] == b"\x00\x04"           # length padded to even
+    assert p[18:] == bytes([255, 128, 0, 0])
+
+
+def test_light_levels_reach_the_wire():
+    rx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    rx.bind(("127.0.0.1", 0))
+    rx.settimeout(2)
+    rig = Rig(ArtNet("127.0.0.1", rx.getsockname()[1]),
+              [Fixture("key", address=10, channels={"intensity": 0, "cct": 1}, cct_range=(2700, 6500))])
+    rig.set("key", intensity=50, cct=4600)
+    data = rx.recv(1024)[18:]
+    assert data[9] == 128 and data[10] == 128    # channels 10 and 11
+    rig.blackout()
+    assert rx.recv(1024)[18:][9] == 0
+    with pytest.raises(ValueError):
+        rig.set("fill", intensity=10)
+
+
+def test_driver_learns_its_tables_from_the_camera_and_never_learns_erase(fake):
+    c = cam(fake)
+    c.status()
+    r = c.remote
+    assert r.enums["ExposureIndex"][7] == "EI_800" and r.var_types["NDFilterPosition"] == "NDFilter"
+    assert r.structs["ClipInfo"][3] == "ProjectRate"
+    assert set(r.commands) == {"RecordingStart", "RecordingStop"}      # the app also has MediumErase
+
+
+def test_writes_are_spaced_out(fake):
+    c = cam(fake)
+    c.status()
+    t = time.time()
+    for angle in (90, 120, 144):
+        c.remote.set("ShutterNominal", angle)
+    assert time.time() - t >= 2 * c.remote.min_write_interval
+    assert [v for k, v in fake.sets if k == "ShutterNominal"] == [90, 120, 144]
+
+
+def test_roll_and_cut_log_a_take(fake, tmp_path):
+    from film_set_mcp.takes import TakeLog
+    log = TakeLog(tmp_path / "takes.jsonl")
+    cams = {"A": cam(fake)}
+    r = log.roll(cams, safety.OPERATE, scene="12A", take="3")
+    assert r["all_rolling"] and r["rolling"] == ["A"]
+    assert fake.vars["MetadataScene"]["value"] == "12A" and fake.vars["MetadataTake"]["value"] == "3"
+    with pytest.raises(safety.Refused):
+        log.roll(cams, safety.OPERATE)                       # already rolling
+    fake.vars["ClipTableCardB"]["value"].append(
+        [72, 3, 23.976, 0, 2, False, 7, 7, 1, 0, 10, 0, 1, False, "B001C002_260101_TEST.mov"])
+    c = log.cut(cams, safety.OPERATE)
+    assert c["all_stopped"] and c["clips"] == {"A": "B001C002_260101_TEST.mov"}
+    log.note(None, note="best one", circled=True)
+    takes = TakeLog(tmp_path / "takes.jsonl").all()          # a fresh reader sees the same log
+    assert len(takes) == 1 and takes[0]["circled"] and takes[0]["notes"] == ["best one"]
+    assert takes[0]["cameras"]["A"]["image"]["ei"] == 800
+    report = log.report()
+    assert "12A" in report and "B001C002_260101_TEST.mov" in report and "best one" in report
+
+
+def test_roll_reports_a_camera_that_did_not_roll(fake, tmp_path):
+    from film_set_mcp.takes import TakeLog
+    fake.vars["CardBStatus"]["value"] = 5                    # card full
+    log = TakeLog(tmp_path / "takes.jsonl")
+    r = log.roll({"A": cam(fake)}, safety.OPERATE, scene="1", take="1")
+    assert r["all_rolling"] is False and "A" in r["not_rolling"]
+    assert "NOT RECORDED" in log.report()
+
+
+def test_roll_needs_operate_mode(fake, tmp_path):
+    from film_set_mcp.takes import TakeLog
+    with pytest.raises(safety.Refused):
+        TakeLog(tmp_path / "t.jsonl").roll({"A": cam(fake, safety.OBSERVE)}, safety.OBSERVE)
+    assert fake.calls == []
+
+
+def test_a_refused_command_is_an_error_not_a_success(fake):
+    from film_set_mcp.devices.arri.webremote import WebRemoteError
+    c = cam(fake)
+    c.status()
+    fake.refuse_calls = True
+    with pytest.raises(WebRemoteError):
+        c.remote.call("RecordingStart")
