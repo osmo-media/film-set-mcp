@@ -17,10 +17,13 @@ from pathlib import Path
 from . import safety
 from .devices.arri import ArriCamera
 from .devices.red import RedCamera
+from .devices.sony import SonyCamera
 from .devices.lights import ArtNet, Fixture, Rig
 
 DEFAULT_PATH = Path("~/.config/film-set/config.toml").expanduser()
-_CAMERA_DRIVERS = {"arri-webremote": ArriCamera, "red-rcp2": RedCamera}
+_CAMERA_DRIVERS = {"arri-webremote": ArriCamera, "red-rcp2": RedCamera, "sony-ptpip": SonyCamera}
+# Per-camera keys a driver takes beyond name and host. Logins stay in the config, never in what an agent sees.
+_DRIVER_OPTIONS = {"sony-ptpip": ("user", "password", "fingerprint", "direct")}
 
 
 class FilmSet:
@@ -56,12 +59,15 @@ class FilmSet:
 
 
 def _camera_at(name: str, host: str, mode: str):
-    """A camera named only by address: ask it what it is. host may be red:<address> or arri:<address>."""
+    """A camera named only by address: ask it what it is. host may be red:, arri: or sony:<address>."""
     brand, _, rest = host.partition(":")
-    if brand in ("red", "arri"):
-        return (RedCamera if brand == "red" else ArriCamera)(name, rest, mode=mode)
+    if brand in ("red", "arri", "sony"):
+        return {"red": RedCamera, "arri": ArriCamera, "sony": SonyCamera}[brand](name, rest, mode=mode)
     from .devices.red.discover import probe
-    return RedCamera(name, host, mode=mode) if probe(host) else ArriCamera(name, host, mode=mode)
+    from .devices.sony.discover import probe as sony_probe
+    if probe(host):
+        return RedCamera(name, host, mode=mode)
+    return SonyCamera(name, host, mode=mode) if sony_probe(host) else ArriCamera(name, host, mode=mode)
 
 
 def load(path: str | os.PathLike | None = None) -> FilmSet:
@@ -76,7 +82,8 @@ def load(path: str | os.PathLike | None = None) -> FilmSet:
         driver = c.get("driver", "arri-webremote")
         if driver not in _CAMERA_DRIVERS:
             raise ValueError(f"unknown camera driver '{driver}'. Known: {sorted(_CAMERA_DRIVERS)}")
-        cameras[c["name"]] = _CAMERA_DRIVERS[driver](c["name"], c["host"], mode=mode)
+        options = {k: c[k] for k in _DRIVER_OPTIONS.get(driver, ()) if k in c}
+        cameras[c["name"]] = _CAMERA_DRIVERS[driver](c["name"], c["host"], mode=mode, **options)
 
     for pair in filter(None, (x.strip() for x in os.environ.get("FILM_SET_CAMERAS", "").split(","))):
         name, _, host = pair.rpartition("=")

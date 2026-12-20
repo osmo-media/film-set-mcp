@@ -300,3 +300,97 @@ def test_red_clip_list_and_upload_warnings(red):
     red.params["CLOUD_UPLOAD_STATUS"]["text"] = "Connected"
     red.params["CLOUD_UPLOAD_CLIPS_REMAINING"]["raw"] = 3
     assert [a["code"] for a in c.alerts()] == ["upload_pending"]
+
+
+# Sony
+
+@pytest.fixture
+def sony():
+    from fake_sony import FakeSony
+    f = FakeSony()
+    yield f
+    f.close()
+
+
+def sonycam(fake, mode=safety.OPERATE):
+    from film_set_mcp.devices.sony import SonyCamera
+    c = SonyCamera("C", "127.0.0.1", mode=mode, port=fake.port, direct=True)
+    c._about = {"model": "FAKE-1", "firmware": "9.99"}
+    return c
+
+
+def test_sony_status_and_settings_use_the_common_names(sony):
+    c = sonycam(sony)
+    s = c.status()
+    assert s["camera"]["model"] == "FAKE-1" and s["state"] == "standby" and s["can_record"]
+    assert s["image"]["ei"] == 800 and s["image"]["white_balance"] == 5600 and s["image"]["exposure_time"] == "1/50"
+    assert s["lens"]["iris"] == "f/2.8" and s["power"]["percent"] == 64
+    st = c.settings()
+    assert st["ei"]["allowed"] == ["auto", 100, 400, 800, 1600, 12800]
+    assert st["shutter_speed"]["allowed"] == ["1/25", "1/50", "1/100", "2.5s"]
+    assert st["white_balance"]["min"] == 2500 and st["white_balance"]["max"] == 9900
+    c.close()
+
+
+def test_sony_set_picks_from_what_the_camera_offers_and_reads_back(sony):
+    c = sonycam(sony)
+    assert c.set("ei", 1600)["confirmed"] and sony.sets[-1] == (0xD21E, 1600)
+    r = c.set("shutter_speed", "1/100")
+    assert r["confirmed"] and r["after"] == "1/100" and sony.sets[-1] == (0xD20D, (1 << 16) | 100)
+    assert c.set("iris", 4)["after"] == 4.0 and sony.sets[-1] == (0x5007, 400)
+    assert c.set("white_balance", 4300)["confirmed"]
+    for setting, value in (("ei", 640), ("shutter_speed", "1/48"), ("white_balance", 20000), ("fps", 24), ("ei", "fast")):
+        with pytest.raises(safety.Refused):
+            c.set(setting, value)
+    with pytest.raises(safety.Refused):
+        sonycam(sony, mode=safety.OBSERVE).set("ei", 400)
+    c.close()
+
+
+def test_sony_record_presses_the_button_only_when_needed_and_confirms_by_state(sony):
+    c = sonycam(sony)
+    assert c.record("stop")["note"] == "was not recording" and sony.presses == []
+    r = c.record("start")
+    assert r["confirmed"] and r["state"] == "recording" and sony.presses == [2, 1]
+    assert c.record("start")["note"] == "already recording" and sony.presses == [2, 1]
+    with pytest.raises(safety.Refused):
+        c.set("ei", 400)
+    assert c.record("stop")["confirmed"] and sony.presses == [2, 1, 2, 1]
+    sony.ignore_movie_button = True
+    assert c.record("start")["confirmed"] is False
+    with pytest.raises(safety.Refused):
+        sonycam(sony, mode=safety.OBSERVE).record("start")
+    c.close()
+
+
+def test_sony_falls_back_to_the_older_protocol_version(sony):
+    sony.version = 200
+    c = sonycam(sony)
+    assert c.status()["image"]["ei"] == 800 and c._version == 200
+    c.close()
+
+
+def test_sony_without_a_login_says_what_it_needs(sony):
+    from film_set_mcp.devices.base import DeviceError
+    from film_set_mcp.devices.sony import SonyCamera
+    c = SonyCamera("C", "127.0.0.1", port=sony.port)
+    c.user = c.password = c.fingerprint = None
+    with pytest.raises(DeviceError, match="Access Authen"):
+        c.status()
+
+
+def test_sony_refused_connection_is_reported(sony):
+    from film_set_mcp.devices.base import DeviceError
+    sony.refuse_init = True
+    with pytest.raises(DeviceError, match="refused"):
+        sonycam(sony).status()
+
+
+def test_sony_fingerprint_is_compared_the_way_the_camera_shows_it():
+    import base64
+    import hashlib
+    from film_set_mcp.devices.sony.tunnel import key_fingerprint, normalize_fingerprint
+    key = base64.b64encode(b"not a real key").decode()
+    shown = base64.b64encode(hashlib.sha256(b"not a real key").digest()).decode()
+    assert key_fingerprint(key) == shown.rstrip("=")
+    assert normalize_fingerprint("SHA256:" + shown[:20] + "\n " + shown[20:]) == shown.rstrip("=")
