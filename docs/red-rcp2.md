@@ -51,14 +51,20 @@ Ad-Hoc mode makes the camera its own hotspot instead. **read**
 
 - `RECORD_STATE` reads 0 not recording, 1 recording, 2 finalizing, 3
   pre-recording, 4 encoding. **seen** (0), rest from the camera's own tables.
-- Writing 1 starts and 0 stops. **read**. Not yet fired on a real camera: the
-  test KOMODO had no media in it. With media removed the driver refuses to roll. **seen**
-- The driver treats media as ready only when the camera's status text is
-  "Ready". What a camera with a card in it reports has not been seen yet. **guess**
+- Writing 1 starts and 0 stops. A short clip was rolled and cut on the KOMODO
+  over WiFi, confirmed by reading `RECORD_STATE` back. **seen**
+- Media status went Removed, Inserted, Mounted, Formatting, Ready as a card was
+  put in and formatted on the camera. The driver rolls only on Ready. **seen**
+- With media removed the driver refuses to roll. **seen**
+- A scene change sent while rolling did not take. The driver therefore changes
+  nothing while rolling, clip labels included. Set scene and take before the
+  roll. **seen**
+- `CLIP_NAME` is the clip being written while rolling. In standby it is the
+  name the next clip will get. **seen**
 
 ## Not done yet
 
-- The clip list. RCP2 has one. It has not been read on a camera with media.
+- The clip list. RCP2 has one. The driver does not read it yet, only the clip count.
 - Audio levels.
 - KOMODO-X and V-RAPTOR. Same protocol by RED's account, not tried here.
 - The camera can also be shut down, restarted and its media formatted over

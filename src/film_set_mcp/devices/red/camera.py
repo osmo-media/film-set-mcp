@@ -28,7 +28,8 @@ _SETTINGS = {
     "director": ("SLATE_DIRECTOR", "text"),
     "operator": ("SLATE_CAMERA_OPERATOR", "text"),
 }
-_OK_WHILE_ROLLING = {"scene", "take", "production", "director", "operator"}
+# On a real KOMODO a scene change sent while rolling did not take, so nothing is changed while rolling.
+_OK_WHILE_ROLLING: set[str] = set()
 
 _STATUS = ["CAMERA_INFO", "RECORD_STATE", "PROJECT_FRAME_RATE", "EXPOSURE_INTEGRATION_TIME", "RECORD_FORMAT",
            "RECORD_CODEC", "R3D_QUALITY", "CAMERA_LUT", "TIMECODE", "MEDIA_STATUS", "MEDIA_PERCENTAGE_REMAINING",
@@ -135,9 +136,10 @@ class RedCamera(Camera):
                 "model": self._text(got, "MEDIA_MODEL_NUMBER"),
                 "capacity": self._text(got, "MEDIA_CAPACITY"),
                 "remaining_percent": pct if pct is not None and pct >= 0 else None,
-                # Unit not confirmed on a camera with media in it yet.
+                # Hours and minutes of record time left at the current format, as the camera shows it.
                 "remaining_time": self._text(got, "MEDIA_TIME_REMAINING") if secs is not None and secs >= 0 else None,
                 "clips": self._raw(got, "MEDIA_CLIP_COUNT"),
+                # While rolling this is the clip being written. In standby it is the name the next clip will get.
                 "current_clip": self._text(got, "CLIP_NAME"),
             }],
             "power": {"volts": power[0]["volts"] if power else None, "percent": power[0]["percent"] if power else None,

@@ -264,7 +264,8 @@ def test_red_record_confirms_by_state_and_blocks_changes_while_rolling(red):
     assert c.record("start") == {"camera": "B", "action": "start", "state": "recording", "confirmed": True}
     with pytest.raises(safety.Refused):
         c.set("ei", 400)
-    assert c.set("scene", "12B")["confirmed"]                # clip labels are allowed while rolling
+    with pytest.raises(safety.Refused):
+        c.set("scene", "12B")                                # a real KOMODO ignores label changes while rolling
     assert c.record("stop")["confirmed"]
 
 

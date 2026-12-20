@@ -21,7 +21,7 @@ own sets.
 |---|---|---|
 | Camera | `arri-webremote`: ARRI AMIRA and ALEXA Mini | Tested on a real AMIRA: reading, changing settings, record start and stop, roll and cut with the take log. ALEXA Mini not yet tried. |
 | Lights | Art-Net: any DMX light through an Art-Net node | Packet layout unit tested. Not yet run against a real light. |
-| Camera | `red-rcp2`: RED KOMODO, and by RED's account KOMODO-X and V-RAPTOR | Tested on a real KOMODO 6K: reading and changing settings. Record start and stop are unit tested but not yet fired on a real camera (no card was in it). No clip list yet. |
+| Camera | `red-rcp2`: RED KOMODO, and by RED's account KOMODO-X and V-RAPTOR | Tested on a real KOMODO 6K: reading, changing settings, record start and stop. No clip list yet, only the clip count. |
 | Sony, Blackmagic, Canon | planned | Each is one new driver. See [CONTRIBUTING](CONTRIBUTING.md). |
 | Sound, video village, LED walls, the building | planned | |
 
