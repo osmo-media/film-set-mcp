@@ -27,6 +27,7 @@ _CONNECT, _EXT_INFO, _SET_VALUE, _CONTROL, _ALL_PROPS = 0x9201, 0x9202, 0x9205, 
 
 # properties
 P_APERTURE, P_WB_MODE = 0x5007, 0x5005
+P_SHUTTER_ANGLE = 0xD00E      # thousandths of a degree. Seen as 180000 on an FX3; the meaning is a guess.
 P_SHUTTER, P_KELVIN, P_BATTERY, P_RECORDING, P_ISO = 0xD20D, 0xD20F, 0xD218, 0xD21D, 0xD21E
 C_MOVIE_BUTTON = 0xD2C8
 _DOWN, _UP = 2, 1
@@ -45,7 +46,7 @@ def _iso(raw):
 
 
 def _shutter_seconds(raw) -> Fraction | None:
-    if not raw:
+    if not raw or raw == 0xFFFFFFFF:        # all ones: the camera has no shutter speed to report
         return None
     num, den = raw >> 16, raw & 0xFFFF
     return Fraction(num, den) if num and den else None
@@ -58,13 +59,18 @@ def _shutter_text(raw):
     return f"1/{s.denominator}" if s.numerator == 1 and s.denominator > 1 else f"{float(s):g}s"
 
 
+def _iris(raw):
+    """f-number, or None when no lens reports one (the camera sends 0xFFFE or 0xFFFF)."""
+    return round(raw / 100, 1) if raw and raw < 0xFFFE else None
+
+
 def _show(setting: str, raw):
     if setting == "ei":
         return _iso(raw)
     if setting == "shutter_speed":
         return _shutter_text(raw)
     if setting == "iris":
-        return round(raw / 100, 1) if raw else None
+        return _iris(raw)
     return raw
 
 
@@ -204,7 +210,8 @@ class SonyCamera(Camera):
         p = self._props()
         state = self._state(p)
         battery = self._val(p, P_BATTERY)
-        iris = self._val(p, P_APERTURE)
+        iris = _iris(self._val(p, P_APERTURE))
+        angle = self._val(p, P_SHUTTER_ANGLE)
         return {
             "camera": {"name": self.name, "driver": self.driver, "model": about.get("model"), "serial": None,
                        "camera_name": None, "firmware": about.get("firmware"), "camera_index": None, "host": self.host},
@@ -212,7 +219,7 @@ class SonyCamera(Camera):
             "recording": state == "recording",
             # The driver does not read the card yet, so this only says the camera is idle.
             "can_record": state == "standby",
-            "image": {"fps": None, "fps_effective": None, "project_rate": None, "shutter_angle": None,
+            "image": {"fps": None, "fps_effective": None, "project_rate": None, "shutter_angle": round(angle / 1000, 1) if isinstance(angle, int) and 0 < angle <= 360000 else None,
                       "exposure_time": _shutter_text(self._val(p, P_SHUTTER)),
                       "ei": _iso(self._val(p, P_ISO)),
                       "white_balance": self._val(p, P_KELVIN),
@@ -223,7 +230,7 @@ class SonyCamera(Camera):
             "power": {"volts": None, "percent": battery if isinstance(battery, int) and 0 <= battery <= 100 else None,
                       "inputs": []},
             "temperature": None,
-            "lens": {"name": None, "iris": f"f/{iris / 100:g}" if iris else None, "focus": None, "zoom": None},
+            "lens": {"name": None, "iris": f"f/{iris:g}" if iris else None, "focus": None, "zoom": None},
             "audio": None,
             "metadata": {},
         }
@@ -255,6 +262,10 @@ class SonyCamera(Camera):
         if self._state(p) == "unknown":
             out.append(alert("warning", "busy", "The camera does not report whether it is recording."))
         return out
+
+    def raw_properties(self) -> dict:
+        """Every property with its type, flags and allowed values, for working out what a code means."""
+        return {f"{code:#06x}": e for code, e in sorted(self._props().items())}
 
     def variables(self, pattern: str = "") -> dict:
         """Every property the camera lists, by its code in hex."""

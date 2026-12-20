@@ -394,3 +394,13 @@ def test_sony_fingerprint_is_compared_the_way_the_camera_shows_it():
     shown = base64.b64encode(hashlib.sha256(b"not a real key").digest()).decode()
     assert key_fingerprint(key) == shown.rstrip("=")
     assert normalize_fingerprint("SHA256:" + shown[:20] + "\n " + shown[20:]) == shown.rstrip("=")
+
+
+def test_sony_blank_readings_are_none_not_nonsense(sony):
+    sony.props[0xD20D][3] = 0xFFFFFFFF
+    sony.props[0x5007][3] = 0xFFFE
+    sony.props[0xD00E] = [6, 0, 1, 180000, None]
+    c = sonycam(sony)
+    s = c.status()
+    assert s["image"]["exposure_time"] is None and s["lens"]["iris"] is None and s["image"]["shutter_angle"] == 180.0
+    c.close()

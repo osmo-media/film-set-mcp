@@ -10,10 +10,11 @@ Each line says where it comes from:
   standards, or what open projects report their cameras sending
 - **guess**: inferred, not yet checked
 
-**State: the driver has not yet controlled a real camera.** Finding the camera,
-reading its description and checking its key are **seen**. Everything after the
-login is **read** and runs against a stand-in camera in the tests. The driver
-contains no Sony code or data tables.
+**State: reading works on a real FX3. Changing settings and recording have not
+been run on one yet.** Finding the camera, the login, the handshake (version
+300) and the property list (409 properties) are **seen**. Writes are **read**
+and run against a stand-in camera in the tests. The driver contains no Sony
+code or data tables.
 
 ## Getting the camera on the network
 
@@ -90,10 +91,14 @@ All **read**.
 | White balance mode | `0x5005` | `0x8012` is colour temperature |
 | Aperture | `0x5007` | f-number times 100 |
 | Recording | `0xD21D` | 1 while recording |
-| Battery | `0xD218` | percent (**guess**: from older open source tables) |
+| Battery | `0xD218` | percent. **seen**: 98 on a charged FX3 |
+| Shutter angle | `0xD00E` | thousandths of a degree (**guess**: read as 180000 on an FX3) |
 | Movie button | `0xD2C8` | a control |
 
-All **read** unless marked.
+All **read** unless marked. **seen** on the FX3: ISO 800 and 4700 K matched the
+camera, white balance mode was `0x8012`, a manual lens with no contacts reports
+aperture `0xFFFE`, and shutter speed read `0xFFFFFFFF` (nothing to report) while
+ISO and shutter were marked not changeable. Why is not known yet.
 
 ## What the driver does with it
 
@@ -108,8 +113,7 @@ All **read** unless marked.
 
 ## Not done yet
 
-- A first run against a real camera.
+- Changing a setting and rolling on a real camera.
 - Frame rate, codec, timecode, card space, clip list.
 - The live picture, which these cameras can send over the same connection.
-- Shutter as an angle. The camera reports a speed.
 - Raw property writes. The driver only changes the four settings above.

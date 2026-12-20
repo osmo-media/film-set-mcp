@@ -22,7 +22,7 @@ own sets.
 | Camera | `arri-webremote`: ARRI AMIRA and ALEXA Mini | Tested on a real AMIRA: reading, changing settings, record start and stop, roll and cut with the take log. ALEXA Mini not yet tried. |
 | Lights | Art-Net: any DMX light through an Art-Net node | Packet layout unit tested. Not yet run against a real light. |
 | Camera | `red-rcp2`: RED KOMODO, and by RED's account KOMODO-X and V-RAPTOR | Tested on a real KOMODO 6K: reading, changing settings, record start and stop, the clip list, and the camera's cloud upload status (seen with upload off only). Clips can be pulled over WiFi with `tools/red_pull.py`. |
-| Camera | `sony-ptpip`: Sony FX3, and by the same protocol FX30 and A7 series bodies | **Not yet run against a real camera.** Finding the camera and checking its key were tested on a real FX3. Reading, changing ISO, shutter, white balance and aperture, and record start and stop are built from public protocol notes and pass against a stand-in camera. Needs the camera's login in the config. |
+| Camera | `sony-ptpip`: Sony FX3, and by the same protocol FX30 and A7 series bodies | Reading works on a real FX3 (login, ISO, white balance, battery, record state). Changing ISO, shutter, white balance and aperture, and record start and stop are built from public protocol notes, pass against a stand-in camera, and have not been run on a real one yet. Needs the camera's login in the config. |
 | Sony, Blackmagic, Canon | planned | Each is one new driver. See [CONTRIBUTING](CONTRIBUTING.md). |
 | Sound, video village, LED walls, the building | planned | |
 
@@ -174,7 +174,7 @@ in the config: user, password and fingerprint. The server logs in; an agent
 never sees the login. Setup, the protocol and what is still unproven are in
 [docs/sony-ptpip.md](docs/sony-ptpip.md).
 
-This driver is new and has not controlled a real camera yet. Treat it as a
+This driver is new: it has read a real camera but not yet changed anything on one. Treat it as a
 preview until that line changes.
 
 ## Adding a device
