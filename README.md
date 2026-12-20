@@ -22,11 +22,11 @@ own sets.
 | Camera | `arri-webremote`: ARRI AMIRA and ALEXA Mini | Tested on a real AMIRA: reading, changing settings, record start and stop, roll and cut with the take log. ALEXA Mini not yet tried. |
 | Lights | Art-Net: any DMX light through an Art-Net node | Packet layout unit tested. Not yet run against a real light. |
 | Camera | `red-rcp2`: RED KOMODO, and by RED's account KOMODO-X and V-RAPTOR | Tested on a real KOMODO 6K: reading, changing settings, record start and stop, the clip list, and the camera's cloud upload status (seen with upload off only). Clips can be pulled over WiFi with `tools/red_pull.py`. |
-| Camera | `sony-ptpip`: Sony FX3, and by the same protocol FX30 and A7 series bodies | Reading works on a real FX3 (login, ISO, white balance, battery, record state). Changing ISO, shutter, white balance and aperture, and record start and stop are built from public protocol notes, pass against a stand-in camera, and have not been run on a real one yet. Needs the camera's login in the config. |
+| Camera | `sony-ptpip`: Sony FX3, and by the same protocol FX30 and A7 series bodies | Tested on a real FX3 (firmware 7.01, Cine EI): reading, changing exposure index and shutter angle, record start and stop, card and record time left. No clip list, frame rate or timecode yet. Needs the camera's login in the config. |
 | Sony, Blackmagic, Canon | planned | Each is one new driver. See [CONTRIBUTING](CONTRIBUTING.md). |
 | Sound, video village, LED walls, the building | planned | |
 
-Mixed sets work: an ARRI and a RED show up side by side, `set_check` flags
+Mixed sets work: an ARRI, a RED and a Sony show up side by side, `set_check` flags
 settings that differ between them, and `set_roll` rolls both.
 
 Tested on an AMIRA over WiFi: finding the camera on the network, full status,
@@ -174,8 +174,8 @@ in the config: user, password and fingerprint. The server logs in; an agent
 never sees the login. Setup, the protocol and what is still unproven are in
 [docs/sony-ptpip.md](docs/sony-ptpip.md).
 
-This driver is new: it has read a real camera but not yet changed anything on one. Treat it as a
-preview until that line changes.
+Tested on one FX3 so far. Other Sony bodies should work the same way but
+have not been tried.
 
 ## Adding a device
 

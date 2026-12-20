@@ -16,7 +16,7 @@ host = "192.168.1.51"
 
 # [[camera]]
 # name = "C"
-# driver = "sony-ptpip"       # FX3, FX30, A7 series. Preview: see docs/sony-ptpip.md
+# driver = "sony-ptpip"       # FX3, FX30, A7 series: see docs/sony-ptpip.md
 # host = "192.168.1.52"
 # user = "..."                # all three from the camera's Access Authen. Info screen
 # password = "..."

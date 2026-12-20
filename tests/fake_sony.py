@@ -49,6 +49,9 @@ class FakeSony:
             0x5007: [U16, 1, 1, 280, [200, 280, 400]],
             0xD218: [1, 0, 1, 64, None],
             0xD21D: [U8, 0, 1, 0, [0, 1]],
+            0xD248: [U8, 0, 2, 1, None],
+            0xD256: [U8, 0, 0, 2, None],
+            0xD24A: [U32, 0, 2, 3737, None],
         }
         self.srv = socket.socket()
         self.srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)

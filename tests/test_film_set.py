@@ -404,3 +404,32 @@ def test_sony_blank_readings_are_none_not_nonsense(sony):
     s = c.status()
     assert s["image"]["exposure_time"] is None and s["lens"]["iris"] is None and s["image"]["shutter_angle"] == 180.0
     c.close()
+
+
+def test_sony_cine_ei_mode_uses_the_exposure_index_and_shutter_angle(sony):
+    sony.props[0xD21E][2] = 0                                   # ISO switched off, as in Cine EI
+    sony.props[0xD022] = [4, 1, 1, 640, [400, 640, 800]]
+    sony.props[0xD00E] = [6, 1, 1, 180000, [360000, 180000, 172800, 90000]]
+    c = sonycam(sony)
+    assert c.status()["image"]["ei"] == 640
+    st = c.settings()
+    assert st["ei"]["allowed"] == [400, 640, 800] and st["shutter_angle"]["allowed"] == [360.0, 180.0, 172.8, 90.0]
+    assert c.set("ei", 800)["confirmed"] and sony.sets[-1] == (0xD022, 800)
+    r = c.set("shutter_angle", 172.8)
+    assert r["confirmed"] and r["after"] == 172.8 and sony.sets[-1] == (0xD00E, 172800)
+    with pytest.raises(safety.Refused):
+        c.set("shutter_angle", 200)
+    c.close()
+
+
+def test_sony_reports_the_card_and_will_not_roll_without_one(sony):
+    c = sonycam(sony)
+    assert c.status()["media"][0] == {"slot": "1", "status": "ready", "remaining_seconds": 3737, "current_clip": None}
+    sony.props[0xD248][3] = 2
+    s = c.status()
+    assert s["can_record"] is False and s["media"][0]["status"] == "no card"
+    assert [a["code"] for a in c.alerts()] == ["media_not_ready"]
+    with pytest.raises(safety.Refused, match="no card"):
+        c.record("start")
+    assert sony.presses == []
+    c.close()

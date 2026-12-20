@@ -10,11 +10,11 @@ Each line says where it comes from:
   standards, or what open projects report their cameras sending
 - **guess**: inferred, not yet checked
 
-**State: reading works on a real FX3. Changing settings and recording have not
-been run on one yet.** Finding the camera, the login, the handshake (version
-300) and the property list (409 properties) are **seen**. Writes are **read**
-and run against a stand-in camera in the tests. The driver contains no Sony
-code or data tables.
+**State: tested on a real FX3.** Finding the camera, the login, reading,
+changing exposure index and shutter angle, and record start and stop were all
+run on the camera and confirmed by reading back. Changing white balance,
+aperture, plain ISO and shutter speed is built the same way but has not been
+run on it. The driver contains no Sony code or data tables.
 
 ## Getting the camera on the network
 
@@ -83,29 +83,36 @@ PTP/IP: two TCP connections to port 15740, one for commands and one for events. 
 
 All **read**.
 
-| Thing | Code | On the wire |
-|---|---|---|
-| ISO | `0xD21E` | low 24 bits; `0xFFFFFF` is auto |
-| Shutter speed | `0xD20D` | numerator in the high 16 bits, denominator in the low 16 |
-| Colour temperature | `0xD20F` | kelvin |
-| White balance mode | `0x5005` | `0x8012` is colour temperature |
-| Aperture | `0x5007` | f-number times 100 |
-| Recording | `0xD21D` | 1 while recording |
-| Battery | `0xD218` | percent. **seen**: 98 on a charged FX3 |
-| Shutter angle | `0xD00E` | thousandths of a degree (**guess**: read as 180000 on an FX3) |
-| Movie button | `0xD2C8` | a control |
+| Thing | Code | On the wire | |
+|---|---|---|---|
+| ISO | `0xD21E` | low 24 bits; `0xFFFFFF` is auto | **read**; switched off in Cine EI |
+| Exposure index | `0xD022` | the number | **seen**: read, changed, read back |
+| Shutter angle | `0xD00E` | thousandths of a degree | **seen**: read, changed, read back |
+| Shutter speed | `0xD20D` | numerator in the high 16 bits, denominator in the low 16; all ones when the camera works in angle | **read** |
+| Colour temperature | `0xD20F` | kelvin | **seen** (read only) |
+| White balance mode | `0x5005` | `0x8012` is colour temperature | **seen** (read only) |
+| Aperture | `0x5007` | f-number times 100; `0xFFFE` with a manual lens | **seen** (the blank value) |
+| Recording | `0xD21D` | 1 while recording | **seen** |
+| Battery | `0xD218` | percent | **seen** |
+| Card slot 1, slot 2 | `0xD248`, `0xD256` | 1 with a card, 2 without | **seen** with one card; which slot is which is a **guess** |
+| Record time left | `0xD24A` | seconds | **seen**: 3737 with a card, 0 without |
+| Clip name | `0xE00B` | text | **seen**; whether it is the last or the next clip is not known |
+| Movie button | `0xD2C8` | a control: 2 down, 1 up | **seen**: rolls and cuts |
 
-All **read** unless marked. **seen** on the FX3: ISO 800 and 4700 K matched the
-camera, white balance mode was `0x8012`, a manual lens with no contacts reports
-aperture `0xFFFE`, and shutter speed read `0xFFFFFFFF` (nothing to report) while
-ISO and shutter were marked not changeable. Why is not known yet.
+Each property comes with flags. The driver changes one only when the camera
+marks it settable and enabled (flag 1). In Cine EI the FX3 marks ISO and
+shutter speed disabled and offers exposure index and shutter angle instead;
+the driver follows that. With no card the movie button is accepted and nothing
+happens, so the driver checks the card first.
 
 ## What the driver does with it
 
-- Reads ISO, shutter speed, white balance, aperture, battery and whether the
-  camera is recording.
-- Changes ISO, shutter speed, white balance and aperture, only to a value the
-  camera itself lists as allowed right now, and reads it back.
+- Reads ISO or exposure index, shutter angle or speed, white balance, aperture,
+  battery, the card and record time left, and whether the camera is recording.
+- Changes ISO or exposure index, shutter angle, shutter speed, white balance
+  and aperture, only to a value the camera itself lists as allowed right now,
+  and reads it back.
+- Warns when no card is ready or record time is short.
 - Starts and stops recording by pressing the movie button. The button toggles,
   so it is pressed only when the camera reports the opposite state, and the
   result is confirmed by reading the state again.
@@ -113,7 +120,6 @@ ISO and shutter were marked not changeable. Why is not known yet.
 
 ## Not done yet
 
-- Changing a setting and rolling on a real camera.
-- Frame rate, codec, timecode, card space, clip list.
+- Frame rate, codec, timecode, clip list.
 - The live picture, which these cameras can send over the same connection.
-- Raw property writes. The driver only changes the four settings above.
+- Raw property writes. The driver only changes the settings above.

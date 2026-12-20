@@ -27,15 +27,19 @@ _CONNECT, _EXT_INFO, _SET_VALUE, _CONTROL, _ALL_PROPS = 0x9201, 0x9202, 0x9205, 
 
 # properties
 P_APERTURE, P_WB_MODE = 0x5007, 0x5005
-P_SHUTTER_ANGLE = 0xD00E      # thousandths of a degree. Seen as 180000 on an FX3; the meaning is a guess.
+P_SHUTTER_ANGLE = 0xD00E      # thousandths of a degree (seen on an FX3: 180000, with 360000 down to small angles offered)
+P_EI = 0xD022                 # exposure index in Cine EI modes, where plain ISO (0xD21E) is switched off (seen on an FX3)
 P_SHUTTER, P_KELVIN, P_BATTERY, P_RECORDING, P_ISO = 0xD20D, 0xD20F, 0xD218, 0xD21D, 0xD21E
+# Seen on an FX3 with and without a card: slot status 1 with a card, 2 without; seconds of record time left; clip name.
+P_SLOT1, P_SLOT2, P_SECONDS_LEFT, P_CLIP_NAME = 0xD248, 0xD256, 0xD24A, 0xE00B
 C_MOVIE_BUTTON = 0xD2C8
 _DOWN, _UP = 2, 1
 _WB_KELVIN_MODE = 0x8012
 _ISO_AUTO = 0xFFFFFF
 
 # common name -> property code
-_SETTINGS = {"ei": P_ISO, "shutter_speed": P_SHUTTER, "white_balance": P_KELVIN, "iris": P_APERTURE}
+_SETTINGS = {"ei": P_ISO, "shutter_angle": P_SHUTTER_ANGLE, "shutter_speed": P_SHUTTER, "white_balance": P_KELVIN,
+             "iris": P_APERTURE}
 
 
 def _iso(raw):
@@ -71,6 +75,8 @@ def _show(setting: str, raw):
         return _shutter_text(raw)
     if setting == "iris":
         return _iris(raw)
+    if setting == "shutter_angle":
+        return round(raw / 1000, 1) if isinstance(raw, int) and 0 < raw <= 360000 else None
     return raw
 
 
@@ -196,6 +202,13 @@ class SonyCamera(Camera):
         return self._about
 
     @staticmethod
+    def _code(p: dict, setting: str) -> int:
+        """The property behind a setting. In Cine EI modes the camera switches ISO off and uses an exposure index."""
+        if setting == "ei" and (p.get(P_ISO) or {}).get("enabled") != 1 and (p.get(P_EI) or {}).get("enabled") == 1:
+            return P_EI
+        return _SETTINGS[setting]
+
+    @staticmethod
     def _val(p: dict, code: int):
         return (p.get(code) or {}).get("value")
 
@@ -205,28 +218,44 @@ class SonyCamera(Camera):
             return "unknown"
         return "recording" if rec == 1 else "standby"
 
+    def _card_ready(self, p: dict):
+        """True or False when the camera reports its card slots, None when it does not."""
+        slots = [self._val(p, c) for c in (P_SLOT1, P_SLOT2) if c in p]
+        return any(v == 1 for v in slots) if slots else None
+
+    def _media(self, p: dict) -> list[dict]:
+        left = self._val(p, P_SECONDS_LEFT)
+        out = []
+        for n, code in (("1", P_SLOT1), ("2", P_SLOT2)):
+            if code not in p:
+                continue
+            ok = self._val(p, code) == 1
+            out.append({"slot": n, "status": "ready" if ok else "no card",
+                        # The camera gives one figure for record time left; it is shown on slot 1.
+                        "remaining_seconds": left if ok and n == "1" and isinstance(left, int) else None,
+                        "current_clip": (self._val(p, P_CLIP_NAME) or None) if n == "1" else None})
+        return out
+
     def status(self) -> dict:
         about = self._identity()
         p = self._props()
         state = self._state(p)
         battery = self._val(p, P_BATTERY)
         iris = _iris(self._val(p, P_APERTURE))
-        angle = self._val(p, P_SHUTTER_ANGLE)
         return {
             "camera": {"name": self.name, "driver": self.driver, "model": about.get("model"), "serial": None,
                        "camera_name": None, "firmware": about.get("firmware"), "camera_index": None, "host": self.host},
             "state": state,
             "recording": state == "recording",
-            # The driver does not read the card yet, so this only says the camera is idle.
-            "can_record": state == "standby",
-            "image": {"fps": None, "fps_effective": None, "project_rate": None, "shutter_angle": round(angle / 1000, 1) if isinstance(angle, int) and 0 < angle <= 360000 else None,
+            "can_record": state == "standby" and self._card_ready(p) is not False,
+            "image": {"fps": None, "fps_effective": None, "project_rate": None, "shutter_angle": _show("shutter_angle", self._val(p, P_SHUTTER_ANGLE)),
                       "exposure_time": _shutter_text(self._val(p, P_SHUTTER)),
-                      "ei": _iso(self._val(p, P_ISO)),
+                      "ei": _iso(self._val(p, self._code(p, "ei"))),
                       "white_balance": self._val(p, P_KELVIN),
                       "white_balance_mode": "kelvin" if self._val(p, P_WB_MODE) == _WB_KELVIN_MODE else "preset or auto",
                       "tint": None, "nd": None, "codec": None, "resolution": None, "look": None},
             "timecode": None,
-            "media": [],
+            "media": self._media(p),
             "power": {"volts": None, "percent": battery if isinstance(battery, int) and 0 <= battery <= 100 else None,
                       "inputs": []},
             "temperature": None,
@@ -238,8 +267,8 @@ class SonyCamera(Camera):
     def settings(self) -> dict:
         p = self._props()
         out = {}
-        for name, code in _SETTINGS.items():
-            e = p.get(code)
+        for name in _SETTINGS:
+            e = p.get(self._code(p, name))
             if not e:
                 continue
             item = {"value": _show(name, e["value"]), "writable": bool(e["writable"] and e["enabled"] == 1)}
@@ -256,6 +285,13 @@ class SonyCamera(Camera):
     def alerts(self) -> list[dict]:
         p = self._props()
         out = []
+        if self._card_ready(p) is False:
+            out.append(alert("critical", "media_not_ready", "No card is ready, the camera cannot record."))
+        else:
+            left = self._val(p, P_SECONDS_LEFT)
+            if isinstance(left, int) and P_SLOT1 in p and left <= 300:
+                out.append(alert("critical" if left <= 60 else "warning", "media_low",
+                                 f"About {left // 60} min of record time left."))
         battery = self._val(p, P_BATTERY)
         if isinstance(battery, int) and 0 <= battery <= 15:
             out.append(alert("critical" if battery <= 5 else "warning", "power_low", f"Battery is at {battery}%."))
@@ -293,7 +329,7 @@ class SonyCamera(Camera):
                 number = float(value)
             except (TypeError, ValueError):
                 raise safety.Refused(f"{setting} needs a number, not {value!r}.") from None
-            wire = round(number * 100) if setting == "iris" else round(number)
+            wire = round(number * {"iris": 100, "shutter_angle": 1000}.get(setting, 1))
             if choices:
                 hit = [c for c in choices if c == wire]
             else:
@@ -310,9 +346,9 @@ class SonyCamera(Camera):
         safety.require_operate(self.mode, f"Changing {setting}")
         if setting not in _SETTINGS:
             raise safety.Refused(f"'{setting}' is not a setting this driver changes. Known: {sorted(_SETTINGS)}")
-        code = _SETTINGS[setting]
         with self._lock:
             p = self._props()
+            code = self._code(p, setting)
             if self._state(p) != "standby":
                 raise safety.Refused(f"Changing {setting} is blocked while the camera is {self._state(p)}.")
             entry = p.get(code)
@@ -338,7 +374,8 @@ class SonyCamera(Camera):
             raise safety.Refused("action must be 'start' or 'stop'")
         safety.require_operate(self.mode, f"Record {action}")
         with self._lock:
-            before = self._state(self._props())
+            p = self._props()
+            before = self._state(p)
             want = "recording" if action == "start" else "standby"
             if before == want:
                 note = "already recording" if action == "start" else "was not recording"
@@ -346,6 +383,8 @@ class SonyCamera(Camera):
             if before == "unknown":
                 raise safety.Refused("The camera does not report whether it is recording, so the movie button "
                                      "is not pressed blind.")
+            if action == "start" and self._card_ready(p) is False:
+                raise safety.Refused("The camera cannot roll: no card is ready.")
             # The movie button toggles, so it is only pressed when the state is known to be the other one.
             for press in (_DOWN, _UP):
                 rc = self._op(_CONTROL, C_MOVIE_BUTTON, data=props.pack_value(4, press))[0]
