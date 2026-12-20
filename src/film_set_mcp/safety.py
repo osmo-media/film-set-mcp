@@ -22,7 +22,7 @@ SECRET_NAME = re.compile(r"(password|passphrase|secret|pin$)", re.I)
 # Raw variable names an agent may never write, in any mode.
 NEVER_WRITE = re.compile(
     r"(password|wlan|network|license|systemdate|erase|format|factory|update|"
-    r"bluetooth|cap|boot|power|lock|delete|reset|sup)",
+    r"bluetooth|cap|boot|power|lock|delete|reset|sup|shutdown|eject|wifi|pin|upgrade|import|export|auth)",
     re.I,
 )
 

@@ -24,12 +24,13 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from ..base import DeviceError
 from . import model as _model
 
 _PRIMITIVES = {"Integer", "Long", "Float", "Bool", "String"}
 
 
-class WebRemoteError(Exception):
+class WebRemoteError(DeviceError):
     pass
 
 

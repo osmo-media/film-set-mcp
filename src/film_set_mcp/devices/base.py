@@ -23,6 +23,10 @@ from abc import ABC, abstractmethod
 STATES = ("standby", "recording", "prerecord", "playback", "busy", "off", "unknown")
 
 
+class DeviceError(Exception):
+    """A device could not be reached or did not do what was asked."""
+
+
 class Camera(ABC):
     name: str
     driver: str

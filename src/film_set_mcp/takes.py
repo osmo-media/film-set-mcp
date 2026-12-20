@@ -15,7 +15,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import safety
-from .devices.arri.webremote import WebRemoteError
+from .devices.base import DeviceError
 
 
 def _log_path() -> Path:
@@ -61,7 +61,7 @@ class TakeLog:
                 rec["image"] = cam.status()["image"]
                 rec["clips_before"] = [c["name"] for c in cam.clips()]
                 rec["rolling"] = bool(cam.record("start")["confirmed"])
-            except (safety.Refused, WebRemoteError) as e:
+            except (safety.Refused, DeviceError) as e:
                 rec["error"] = str(e)
             entry["cameras"][name] = rec
         entry["_started"] = started
@@ -87,7 +87,7 @@ class TakeLog:
                 stopped[name] = bool(cam.record("stop")["confirmed"])
                 new = [c for c in cam.clips() if c["name"] not in rec["clips_before"]]
                 rec["clip"] = new[-1] if new else None
-            except (safety.Refused, WebRemoteError) as e:
+            except (safety.Refused, DeviceError) as e:
                 stopped[name] = False
                 rec["error"] = str(e)
         entry["cut_at"] = datetime.now().isoformat(timespec="seconds")

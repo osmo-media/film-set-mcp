@@ -9,6 +9,11 @@ name = "A"
 driver = "arri-webremote"   # AMIRA and ALEXA Mini
 host = "192.168.1.50"       # find it with: film-set discover
 
+[[camera]]
+name = "B"
+driver = "red-rcp2"         # KOMODO and DSMC3
+host = "192.168.1.51"
+
 # Lights over Art-Net. Untested on hardware so far.
 # [artnet]
 # target = "255.255.255.255"   # or the address of your Art-Net node

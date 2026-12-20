@@ -214,3 +214,76 @@ def test_a_refused_roll_is_reported_as_not_confirmed(fake):
     c.status()
     fake.refuse_calls = True                                 # camera answers but does not roll
     assert c.record("start")["confirmed"] is False
+
+
+# RED
+
+@pytest.fixture
+def red():
+    from fake_red import FakeRed
+    f = FakeRed()
+    yield f
+    f.close()
+
+
+def redcam(fake, mode=safety.OPERATE):
+    from film_set_mcp.devices.red import RedCamera
+    return RedCamera("B", "127.0.0.1", mode=mode, port=fake.port, timeout=2)
+
+
+def test_red_status_uses_the_common_names_and_units(red):
+    s = redcam(red).status()
+    assert s["camera"]["model"] == "KOMODO 6K" and s["state"] == "standby" and s["can_record"]
+    img = s["image"]
+    assert (img["fps"], img["shutter_angle"], img["ei"], img["white_balance"]) == (23.976, 180.0, 800, 5600)
+    assert s["media"][0]["remaining_percent"] == 80 and s["power"]["volts"] == 14.5
+
+
+def test_red_set_scales_to_the_wire_and_reads_back(red):
+    c = redcam(red)
+    r = c.set("shutter_angle", 172.8)
+    assert r["confirmed"] and r["after"] == 172.8 and ("EXPOSURE_ANGLE", 172800) in red.sets
+    assert c.set("fps", 24)["confirmed"] and ("SENSOR_FRAME_RATE", 24024) in red.sets
+    assert c.set("scene", "12A")["confirmed"] and c.set("take", 3)["confirmed"]
+
+
+def test_red_refuses_out_of_range_bad_text_observe_and_never_write(red):
+    c = redcam(red)
+    for setting, value in (("shutter_angle", 999), ("scene", "much too long"), ("scene", "a b")):
+        with pytest.raises(safety.Refused):
+            c.set(setting, value)
+    with pytest.raises(safety.Refused):
+        redcam(red, safety.OBSERVE).set("ei", 400)
+    with pytest.raises(safety.Refused):
+        c.set_variable("MEDIA_FORMAT", 1)
+    assert red.sets == []
+
+
+def test_red_record_confirms_by_state_and_blocks_changes_while_rolling(red):
+    c = redcam(red)
+    assert c.record("start") == {"camera": "B", "action": "start", "state": "recording", "confirmed": True}
+    with pytest.raises(safety.Refused):
+        c.set("ei", 400)
+    assert c.set("scene", "12B")["confirmed"]                # clip labels are allowed while rolling
+    assert c.record("stop")["confirmed"]
+
+
+def test_red_will_not_roll_without_media_and_reports_a_roll_that_did_not_take(red):
+    c = redcam(red)
+    red.params["MEDIA_STATUS"].update(raw=0, text="Removed")
+    with pytest.raises(safety.Refused):
+        c.record("start")
+    assert any(a["code"] == "media_not_ready" for a in c.alerts())
+    red.params["MEDIA_STATUS"].update(raw=2, text="Ready")
+    red.ignore_record = True
+    assert c.record("start")["confirmed"] is False
+
+
+def test_two_brands_roll_together(fake, red, tmp_path):
+    from film_set_mcp.takes import TakeLog
+    log = TakeLog(tmp_path / "takes.jsonl")
+    cams = {"A": cam(fake), "B": redcam(red)}
+    r = log.roll(cams, safety.OPERATE, scene="5", take="2")
+    assert r["all_rolling"] and sorted(r["rolling"]) == ["A", "B"]
+    assert log.cut(cams, safety.OPERATE)["all_stopped"]
+    assert "| 5 | 2 | A |" in log.report() and "| 5 | 2 | B |" in log.report()

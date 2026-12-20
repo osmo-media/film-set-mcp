@@ -7,7 +7,7 @@ requires-python = ">=3.11"
 license = { text = "MIT" }
 keywords = ["mcp", "film", "camera", "arri", "cinema", "dmx", "art-net", "production"]
 authors = [{ name = "Osmo" }]
-dependencies = ["mcp>=2,<3"]
+dependencies = ["mcp>=2,<3", "websockets>=13"]
 
 [project.urls]
 Homepage = "https://github.com/osmo-media/osmo-film-set-mcp"

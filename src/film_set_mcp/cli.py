@@ -13,7 +13,7 @@ import argparse
 import json
 
 from . import config, server
-from .devices.arri.discover import discover
+from .devices.discovery import discover
 
 
 def main() -> None:

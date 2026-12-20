@@ -14,7 +14,7 @@ The most useful thing you can add is a driver for a camera you have in the room.
 3. **Keep vendor data out of the repository.** Do not commit a manufacturer's
    SDK, documentation, firmware, or tables copied out of their software. If a
    device can describe itself, read the description from the device at run time
-   (the ARRI driver does this). If you built a driver from documents under an
+   (the ARRI and RED drivers do this). If you built a driver from documents under an
    agreement that limits sharing, it cannot live here.
 4. **Never commit a raw dump from a device.** They hold serial numbers and, in
    the ARRI case, WiFi passwords.
@@ -39,7 +39,7 @@ The most useful thing you can add is a driver for a camera you have in the room.
 Where to start for common brands (none of this is verified here, check the
 manufacturer's current terms and documents yourself):
 
-- **RED** publishes a control protocol and SDK for its DSMC2 and DSMC3 cameras.
+- **RED DSMC2** (older bodies) uses an earlier protocol than the KOMODO driver here.
 - **Blackmagic Design** publishes a camera control REST API.
 - **Sony** offers a Camera Remote SDK.
 - **Canon** documents a control protocol for its networked cameras.

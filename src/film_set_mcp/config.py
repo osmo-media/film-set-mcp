@@ -4,7 +4,7 @@ Read from the file named by FILM_SET_CONFIG, else ~/.config/film-set/config.toml
 See config.example.toml. FILM_SET_MODE overrides the mode in the file.
 
 No config file is needed to get started. FILM_SET_CAMERAS names cameras in one
-line (A=192.168.1.50,B=192.168.1.51), and with nothing configured at all the
+line (A=192.168.1.50,B=192.168.1.51, any supported brand), and with nothing configured at all the
 server looks for cameras on the local network the first time it is asked.
 """
 
@@ -16,10 +16,11 @@ from pathlib import Path
 
 from . import safety
 from .devices.arri import ArriCamera
+from .devices.red import RedCamera
 from .devices.lights import ArtNet, Fixture, Rig
 
 DEFAULT_PATH = Path("~/.config/film-set/config.toml").expanduser()
-_CAMERA_DRIVERS = {"arri-webremote": ArriCamera}
+_CAMERA_DRIVERS = {"arri-webremote": ArriCamera, "red-rcp2": RedCamera}
 
 
 class FilmSet:
@@ -33,10 +34,10 @@ class FilmSet:
         if self.cameras or self.searched or self.configured:
             return
         self.searched = True
-        from .devices.arri.discover import discover
+        from .devices.discovery import discover
         for i, found in enumerate(sorted(discover(), key=lambda f: f["host"])):
             name = chr(ord("A") + i)
-            self.cameras[name] = ArriCamera(name, found["host"], mode=self.mode)
+            self.cameras[name] = _CAMERA_DRIVERS[found["driver"]](name, found["host"], mode=self.mode)
         if self.cameras:
             self.source = "found on the network"
 
@@ -52,6 +53,15 @@ class FilmSet:
         if name not in self.cameras:
             raise LookupError(f"No camera named '{name}'. Known: {sorted(self.cameras)}")
         return self.cameras[name]
+
+
+def _camera_at(name: str, host: str, mode: str):
+    """A camera named only by address: ask it what it is. host may be red:<address> or arri:<address>."""
+    brand, _, rest = host.partition(":")
+    if brand in ("red", "arri"):
+        return (RedCamera if brand == "red" else ArriCamera)(name, rest, mode=mode)
+    from .devices.red.discover import probe
+    return RedCamera(name, host, mode=mode) if probe(host) else ArriCamera(name, host, mode=mode)
 
 
 def load(path: str | os.PathLike | None = None) -> FilmSet:
@@ -71,7 +81,7 @@ def load(path: str | os.PathLike | None = None) -> FilmSet:
     for pair in filter(None, (x.strip() for x in os.environ.get("FILM_SET_CAMERAS", "").split(","))):
         name, _, host = pair.rpartition("=")
         name = name or chr(ord("A") + len(cameras))
-        cameras[name] = ArriCamera(name, host, mode=mode)
+        cameras[name] = _camera_at(name, host, mode)
 
     rig = None
     if data.get("light"):

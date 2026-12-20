@@ -21,8 +21,12 @@ own sets.
 |---|---|---|
 | Camera | `arri-webremote`: ARRI AMIRA and ALEXA Mini | Tested on a real AMIRA: reading, changing settings, record start and stop, roll and cut with the take log. ALEXA Mini not yet tried. |
 | Lights | Art-Net: any DMX light through an Art-Net node | Packet layout unit tested. Not yet run against a real light. |
-| RED, Sony, Blackmagic, Canon | planned | Each is one new driver. See [CONTRIBUTING](CONTRIBUTING.md). |
+| Camera | `red-rcp2`: RED KOMODO, and by RED's account KOMODO-X and V-RAPTOR | Tested on a real KOMODO 6K: reading and changing settings. Record start and stop are unit tested but not yet fired on a real camera (no card was in it). No clip list yet. |
+| Sony, Blackmagic, Canon | planned | Each is one new driver. See [CONTRIBUTING](CONTRIBUTING.md). |
 | Sound, video village, LED walls, the building | planned | |
+
+Mixed sets work: an ARRI and a RED show up side by side, `set_check` flags
+settings that differ between them, and `set_roll` rolls both.
 
 Tested on an AMIRA over WiFi: finding the camera on the network, full status,
 the clip list, alerts, and changing then restoring shutter angle, EI, white
@@ -152,6 +156,15 @@ home for ARRI support here.
 - **No picture.** The Web Remote carries no image, live or still. An agent can read the camera but cannot see the frame. That needs SDI capture or CAP.
 - **Do not hammer it.** In testing, about eight changes a second for a minute (frame rate among them) left an AMIRA out of standby and refusing to roll until it was power cycled. The driver now leaves at least 0.3 seconds between writes. Treat frame rate changes with care.
 
+## RED cameras
+
+`Menu > Communication > WiFi`, mode Infrastructure, join the same network as
+the computer, IP assignment automatic. RED publishes its control protocol
+(RCP2) and the camera describes its own settings and limits, so the driver
+reads those from the camera. It needs no password, which also means anyone on
+the network can control the camera. Details are in
+[docs/red-rcp2.md](docs/red-rcp2.md).
+
 ## Adding a device
 
 A camera driver is one class that fills in `Camera` in
@@ -170,8 +183,10 @@ src/film_set_mcp/
   cli.py                 film-set: the same reads from a terminal
   devices/base.py        the common camera shape
   devices/arri/          Web Remote client, camera driver, discovery
+  devices/red/           RCP2 client, camera driver, discovery
   devices/lights/        Art-Net
 docs/arri-web-remote.md  how the ARRI driver talks to the camera
+docs/red-rcp2.md         how the RED driver talks to the camera
 tests/                   a stand-in camera and the tests that run against it
 ```
 
@@ -180,8 +195,9 @@ tests/                   a stand-in camera and the tests that run against it
 MIT. See [LICENSE](LICENSE).
 
 ARRI, ALEXA, ALEXA Mini and AMIRA are trademarks of Arnold & Richter Cine
-Technik GmbH & Co. Betriebs KG. This project is not affiliated with, endorsed by
-or supported by ARRI. Art-Net is a trademark of Artistic Licence. Other names
+Technik GmbH & Co. Betriebs KG. RED, KOMODO and V-RAPTOR are trademarks of RED
+Digital Cinema. This project is not affiliated with, endorsed by or supported
+by ARRI or RED. Art-Net is a trademark of Artistic Licence. Other names
 belong to their owners.
 
 Use it at your own risk. Nobody here is responsible for a missed take.

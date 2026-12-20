@@ -11,8 +11,8 @@ from mcp.server.mcpserver import MCPServer
 
 from . import config, safety
 from .takes import TakeLog
-from .devices.arri.discover import discover
-from .devices.arri.webremote import WebRemoteError
+from .devices.discovery import discover
+from .devices.base import DeviceError
 
 mcp = MCPServer(
     "osmo-film-set",
@@ -44,7 +44,7 @@ def _guard(fn):
         return fn()
     except safety.Refused as e:
         return {"ok": False, "refused": str(e)}
-    except (WebRemoteError, LookupError, ValueError) as e:
+    except (DeviceError, LookupError, ValueError) as e:
         return {"ok": False, "error": str(e)}
 
 
@@ -61,7 +61,7 @@ def set_overview() -> dict:
             st = cam.status()
             cams.append({"name": name, "model": st["camera"]["model"], "serial": st["camera"]["serial"],
                          "host": cam.host, "state": st["state"], "reachable": True})
-        except WebRemoteError as e:
+        except DeviceError as e:
             cams.append({"name": name, "host": cam.host, "reachable": False, "error": str(e)})
     return {"mode": s.mode, "config": s.source, "cameras": cams,
             "lights": s.rig.describe() if s.rig else []}
@@ -80,7 +80,7 @@ def set_check() -> dict:
         try:
             alerts += [{"camera": name, **a} for a in cam.alerts()]
             images[name] = cam.status()["image"]
-        except WebRemoteError as e:
+        except DeviceError as e:
             unreachable.append({"camera": name, "error": str(e)})
     mismatches = []
     for key in _COMPARE:
