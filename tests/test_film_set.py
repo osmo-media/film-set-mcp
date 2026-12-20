@@ -433,3 +433,31 @@ def test_sony_reports_the_card_and_will_not_roll_without_one(sony):
         c.record("start")
     assert sony.presses == []
     c.close()
+
+
+def test_sony_lists_clips_and_pulls_them_whole(sony, tmp_path, monkeypatch):
+    from film_set_mcp.devices.sony import camera as sony_camera
+    monkeypatch.setattr(sony_camera, "_CHUNK", 4000)
+    c = sonycam(sony, mode=safety.OBSERVE)
+    clips = c.clips()
+    assert len(clips) == 1 and clips[0]["name"] == "A001C001.MP4" and clips[0]["card"] == "1"
+    assert clips[0]["kind"] == "clip" and clips[0]["codec"] == "MP4" and clips[0]["resolution"] == "3840x2160"
+    assert clips[0]["files"] == ["A001C001.MP4", "A001C001M01.XML"] and clips[0]["size_bytes"] == 10244
+    assert c.pull(str(tmp_path), names=["nothing"]) == []
+    done = c.pull(str(tmp_path), names=["a001c001"])
+    assert (tmp_path / "A001C001.MP4").read_bytes() == bytes(range(256)) * 40
+    assert (tmp_path / "A001C001M01.XML").read_bytes() == b"<x/>" and len(done) == 2
+    assert [r for r in sony.reads if r[0] == 1] == [(1, 0, 4000, False), (1, 4000, 4000, False), (1, 8000, 2240, True)]
+    sony.reads.clear()
+    assert all(d["skipped"] for d in c.pull(str(tmp_path))) and sony.reads == []
+    (tmp_path / "A001C001.MP4").write_bytes((bytes(range(256)) * 40)[:5000])        # a pull that was cut off
+    c.pull(str(tmp_path))
+    assert (tmp_path / "A001C001.MP4").read_bytes() == bytes(range(256)) * 40 and sony.reads[0] == (1, 5000, 4000, False)
+    c.close()
+
+
+def test_sony_empty_card_lists_nothing(sony):
+    sony.cards = {}
+    c = sonycam(sony)
+    assert c.clips() == []
+    c.close()

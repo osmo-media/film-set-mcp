@@ -22,7 +22,7 @@ own sets.
 | Camera | `arri-webremote`: ARRI AMIRA and ALEXA Mini | Tested on a real AMIRA: reading, changing settings, record start and stop, roll and cut with the take log. ALEXA Mini not yet tried. |
 | Lights | Art-Net: any DMX light through an Art-Net node | Packet layout unit tested. Not yet run against a real light. |
 | Camera | `red-rcp2`: RED KOMODO, and by RED's account KOMODO-X and V-RAPTOR | Tested on a real KOMODO 6K: reading, changing settings, record start and stop, the clip list, and the camera's cloud upload status (seen with upload off only). Clips can be pulled over WiFi with `tools/red_pull.py`. |
-| Camera | `sony-ptpip`: Sony FX3, and by the same protocol FX30 and A7 series bodies | Tested on a real FX3 (firmware 7.01, Cine EI): reading, changing exposure index and shutter angle, record start and stop, card and record time left. No clip list, frame rate or timecode yet. Needs the camera's login in the config. |
+| Camera | `sony-ptpip`: Sony FX3, and by the same protocol FX30 and A7 series bodies | Tested on a real FX3 (firmware 7.01, Cine EI): reading, changing exposure index and shutter angle, record start and stop, card and record time left, the clip list, and pulling clips over WiFi with `tools/sony_pull.py`. No frame rate or timecode yet. Needs the camera's login in the config. |
 | Sony, Blackmagic, Canon | planned | Each is one new driver. See [CONTRIBUTING](CONTRIBUTING.md). |
 | Sound, video village, LED walls, the building | planned | |
 

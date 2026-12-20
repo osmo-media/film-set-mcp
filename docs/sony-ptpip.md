@@ -105,6 +105,28 @@ shutter speed disabled and offers exposure index and shutter angle instead;
 the driver follows that. With no card the movie button is accepted and nothing
 happens, so the driver checks the card first.
 
+## The card: listing and pulling clips
+
+The standard file operations (`0x1004` storage list and the rest) answer
+"store not available" on the FX3 in every session. **seen** Sony's own contents
+operations work in the ordinary remote session, and the camera stays usable
+while they run. **seen**: a 134 MB XAVC S-I 4K clip was listed and pulled whole
+over WiFi through the login at 8.5 MB/s, and played.
+
+| Op | Parameters | Reply |
+|---|---|---|
+| `0x923B` | slot | count, then capture dates. Asked first: a slot with nothing on it is not asked for its list |
+| `0x923C` | cursor low, cursor high, 100, slot, 0 | the contents list, 100 at a time; the next page starts from the creation time of the last entry |
+| `0x923D` | content id, slot << 24 \| file id, offset low, offset high, size (top bit set on the last piece) | file bytes |
+
+The list has a 0x90 byte header, a count, then one entry per shot with its
+files: path, format, size, and for video a block of 19 numbers where width and
+height sit at positions 5 and 6 (**seen**; the rest is not decoded). Layout
+**read**, checked against the FX3's reply. Paging past 100 entries is **read**
+only: the test card had one clip.
+
+`tools/sony_pull.py` lists and pulls from the command line. It only reads.
+
 ## What the driver does with it
 
 - Reads ISO or exposure index, shutter angle or speed, white balance, aperture,
@@ -113,6 +135,7 @@ happens, so the driver checks the card first.
   and aperture, only to a value the camera itself lists as allowed right now,
   and reads it back.
 - Warns when no card is ready or record time is short.
+- Lists what is on the card and pulls clips off it.
 - Starts and stops recording by pressing the movie button. The button toggles,
   so it is pressed only when the camera reports the opposite state, and the
   result is confirmed by reading the state again.
@@ -120,6 +143,7 @@ happens, so the driver checks the card first.
 
 ## Not done yet
 
-- Frame rate, codec, timecode, clip list.
+- Frame rate, codec and timecode of the camera's current setup.
+- A card with more than 100 clips, and two cards at once.
 - The live picture, which these cameras can send over the same connection.
 - Raw property writes. The driver only changes the settings above.

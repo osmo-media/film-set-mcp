@@ -16,7 +16,7 @@ from fractions import Fraction
 
 from ... import safety
 from ..base import Camera, DeviceError, alert
-from . import props
+from . import contents, props
 from .discover import describe
 from .ptpip import BUSY, OK, PORT, PtpError, PtpIp
 from .tunnel import SshTunnel
@@ -24,6 +24,9 @@ from .tunnel import SshTunnel
 # operations
 _OPEN_SESSION, _CLOSE_SESSION = 0x1002, 0x1003
 _CONNECT, _EXT_INFO, _SET_VALUE, _CONTROL, _ALL_PROPS = 0x9201, 0x9202, 0x9205, 0x9207, 0x9209
+_DATES, _CONTENTS, _CONTENT_DATA = 0x923B, 0x923C, 0x923D
+_PAGE = 100
+_CHUNK = 4 * 1024 * 1024
 
 # properties
 P_APERTURE, P_WB_MODE = 0x5007, 0x5005
@@ -279,8 +282,82 @@ class SonyCamera(Camera):
             out[name] = item
         return out
 
+    def _contents(self) -> list[dict]:
+        """Everything on the cards, as the camera lists it, each tagged with its slot."""
+        found = []
+        with self._lock:
+            for slot in (1, 2):
+                rc, _, data = self._op(_DATES, slot)
+                # A slot with nothing on it is not asked for its list: that is where these cameras stall.
+                if rc != OK or len(data) < 4 or not int.from_bytes(data[:4], "little"):
+                    continue
+                cursor, seen = 0, set()
+                for _ in range(200):
+                    rc, _, data = self._op(_CONTENTS, cursor & 0xFFFFFFFF, cursor >> 32, _PAGE, slot, 0)
+                    if rc != OK:
+                        raise PtpError(f"the camera would not list slot {slot} (code {rc:#06x})")
+                    if os.environ.get("FILM_SET_DEBUG_DIR"):       # keep the raw reply, for working out a new body
+                        with open(os.path.join(os.environ["FILM_SET_DEBUG_DIR"], f"sony-contents-slot{slot}.bin"), "wb") as fh:
+                            fh.write(data)
+                    page = contents.parse_contents(data)
+                    fresh = [c for c in page if c["content_id"] not in seen]
+                    for c in fresh:
+                        seen.add(c["content_id"])
+                        found.append({**c, "slot": slot})
+                    if len(page) < _PAGE or not fresh:
+                        break
+                    cursor = page[-1]["created_ms"]
+        return found
+
     def clips(self) -> list[dict]:
-        return []
+        out = []
+        for c in self._contents():
+            main = max(c["files"], key=lambda f: f["size"], default=None)
+            if main is None:
+                continue
+            out.append({"card": str(c["slot"]), "name": main["name"], "kind": c["kind"], "date": c["date"],
+                        "codec": main["format"], "size_bytes": sum(f["size"] for f in c["files"]),
+                        "resolution": f"{main['width']}x{main['height']}" if "width" in main else None,
+                        "files": [f["name"] for f in c["files"]]})
+        return out
+
+    def pull(self, dest: str, names: list[str] | None = None, progress=None) -> list[dict]:
+        """Copy files off the card into dest. names picks clips or files by name; none means everything.
+
+        Reading only: nothing on the card changes. A file already in dest at full size is skipped,
+        and a partial one is continued.
+        """
+        os.makedirs(dest, exist_ok=True)
+        want = {n.lower() for n in names} if names else None
+        done = []
+        for c in self._contents():
+            stems = {f["name"].lower() for f in c["files"]} | {f["name"].rsplit(".", 1)[0].lower() for f in c["files"]}
+            if want is not None and not (want & stems):
+                continue
+            for f in c["files"]:
+                path = os.path.join(dest, os.path.basename(f["name"]))
+                have = os.path.getsize(path) if os.path.exists(path) else 0
+                if have > f["size"]:
+                    have = 0
+                started = time.time()
+                with open(path, "r+b" if have else "wb") as fh:
+                    fh.seek(have)
+                    offset = have
+                    while offset < f["size"]:
+                        n = min(_CHUNK, f["size"] - offset)
+                        last = offset + n >= f["size"]
+                        rc, _, data = self._op(_CONTENT_DATA, c["content_id"], (c["slot"] << 24) | f["file_id"],
+                                               offset & 0xFFFFFFFF, offset >> 32, n | (0x80000000 if last else 0))
+                        if rc != OK or not data:
+                            raise PtpError(f"the camera stopped sending {f['name']} at byte {offset} (code {rc:#06x})")
+                        fh.write(data)
+                        offset += len(data)
+                        if progress:
+                            progress(f["name"], offset, f["size"])
+                secs = max(time.time() - started, 0.001)
+                done.append({"file": path, "bytes": f["size"], "skipped": have == f["size"],
+                             "mb_per_s": round((f["size"] - have) / 1e6 / secs, 1)})
+        return done
 
     def alerts(self) -> list[dict]:
         p = self._props()

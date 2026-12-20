@@ -53,6 +53,10 @@ class FakeSony:
             0xD256: [U8, 0, 0, 2, None],
             0xD24A: [U32, 0, 2, 3737, None],
         }
+        # slot -> contents; each content is (kind, content id, created ms, [(file id, path, format, bytes)])
+        self.cards = {1: [(4, 0x20001, 1_800_000_000_000, [(1, "A:/M4ROOT/CLIP/A001C001.MP4", 0xB982, bytes(range(256)) * 40),
+                                                             (2, "A:/M4ROOT/CLIP/A001C001M01.XML", 0xBA82, b"<x/>")])]}
+        self.reads: list[tuple] = []
         self.srv = socket.socket()
         self.srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self.srv.bind(("127.0.0.1", 0))
@@ -90,6 +94,23 @@ class FakeSony:
                 out += bytes([2])
                 for _ in range(lists):
                     out += struct.pack("<H", len(choices)) + b"".join(props.pack_value(dtype, v) for v in choices)
+        return out
+
+    def _contents(self, slot: int) -> bytes:
+        items = self.cards.get(slot, [])
+        out = struct.pack("<I", 100) + b"\0" * 0x8C + struct.pack("<I", len(items))
+        for kind, cid, ms, files in items:
+            out += struct.pack("<7I", kind, cid, 0, 0, 0, 0, 1) + struct.pack("<4Q", ms, ms, ms, ms)
+            out += struct.pack("<iII", 0, 0, 0) + struct.pack("<I", 0) + struct.pack("<I", len(files))
+            for fid, path, fmt, body in files:
+                raw = path.encode() + b"\0"
+                out += struct.pack("<HH", fid, 0) + struct.pack("<I", len(raw)) + raw + struct.pack("<IQ", fmt, len(body))
+                out += b"\0" * 32
+                if fmt == 0xB982:
+                    out += struct.pack("<I", 0) + struct.pack("<I", 1) + struct.pack("<19I", *([9, 9, 9, 0, 2, 3840, 2160] + [0] * 12))
+                    out += struct.pack("<I", 1) + b"\0" * 16
+                else:
+                    out += struct.pack("<III", 0, 0, 0)
         return out
 
     def _serve(self, conn):
@@ -138,6 +159,17 @@ class FakeSony:
                     self.presses.append(press)
                     if params[0] == 0xD2C8 and press == 2 and not self.ignore_movie_button:
                         self.props[0xD21D][3] ^= 1
+                elif code == 0x923B:
+                    items = self.cards.get(params[0], [])
+                    reply = struct.pack("<I", len(items)) + b"".join(struct.pack("<Q", c[2]) for c in items)
+                elif code == 0x923C:
+                    reply = self._contents(params[3])
+                elif code == 0x923D:
+                    cid, slot, fid = params[0], params[1] >> 24, params[1] & 0xFFFFFF
+                    body = next(f[3] for c in self.cards[slot] if c[1] == cid for f in c[3] if f[0] == fid)
+                    offset, size = params[2] | (params[3] << 32), params[4] & 0x7FFFFFFF
+                    self.reads.append((fid, offset, size, bool(params[4] >> 31)))
+                    reply = body[offset:offset + size]
                 elif code not in (0x1002, 0x1003, 0x9201):
                     rc = NOT_SUPPORTED
                 if reply is not None:
