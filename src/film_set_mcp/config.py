@@ -2,6 +2,10 @@
 
 Read from the file named by FILM_SET_CONFIG, else ~/.config/film-set/config.toml.
 See config.example.toml. FILM_SET_MODE overrides the mode in the file.
+
+No config file is needed to get started. FILM_SET_CAMERAS names cameras in one
+line (A=192.168.1.50,B=192.168.1.51), and with nothing configured at all the
+server looks for cameras on the local network the first time it is asked.
 """
 
 from __future__ import annotations
@@ -21,10 +25,26 @@ _CAMERA_DRIVERS = {"arri-webremote": ArriCamera}
 class FilmSet:
     def __init__(self, mode: str, cameras: dict, rig: Rig | None, source: str):
         self.mode, self.cameras, self.rig, self.source = mode, cameras, rig, source
+        self.configured = bool(cameras)     # cameras were named by a person, so do not go looking
+        self.searched = False
+
+    def find_cameras(self) -> None:
+        """With nothing configured, look for cameras on the local network once and name them A, B, C."""
+        if self.cameras or self.searched or self.configured:
+            return
+        self.searched = True
+        from .devices.arri.discover import discover
+        for i, found in enumerate(sorted(discover(), key=lambda f: f["host"])):
+            name = chr(ord("A") + i)
+            self.cameras[name] = ArriCamera(name, found["host"], mode=self.mode)
+        if self.cameras:
+            self.source = "found on the network"
 
     def camera(self, name: str | None):
+        self.find_cameras()
         if not self.cameras:
-            raise LookupError("No cameras are configured. Run camera_discover, then add one to the config file.")
+            raise LookupError("No camera was found on the network and none is configured. Check the camera's WiFi or cable, "
+                              "or name it with FILM_SET_CAMERAS=A=<address>.")
         if name is None:
             if len(self.cameras) == 1:
                 return next(iter(self.cameras.values()))
@@ -48,6 +68,11 @@ def load(path: str | os.PathLike | None = None) -> FilmSet:
             raise ValueError(f"unknown camera driver '{driver}'. Known: {sorted(_CAMERA_DRIVERS)}")
         cameras[c["name"]] = _CAMERA_DRIVERS[driver](c["name"], c["host"], mode=mode)
 
+    for pair in filter(None, (x.strip() for x in os.environ.get("FILM_SET_CAMERAS", "").split(","))):
+        name, _, host = pair.rpartition("=")
+        name = name or chr(ord("A") + len(cameras))
+        cameras[name] = ArriCamera(name, host, mode=mode)
+
     rig = None
     if data.get("light"):
         net = data.get("artnet", {})
@@ -59,4 +84,5 @@ def load(path: str | os.PathLike | None = None) -> FilmSet:
         ]
         rig = Rig(ArtNet(net.get("target", "255.255.255.255"), int(net.get("port", 6454))), fixtures)
 
-    return FilmSet(mode, cameras, rig, str(path) if path.exists() else "(no config file)")
+    source = str(path) if path.exists() else ("FILM_SET_CAMERAS" if cameras else "(no config file)")
+    return FilmSet(mode, cameras, rig, source)

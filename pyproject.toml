@@ -1,5 +1,5 @@
 [project]
-name = "film-set-mcp"
+name = "osmo-film-set-mcp"
 version = "0.1.0"
 description = "Osmo Film Set MCP: lets AI agents see and run a film set. Cameras, lights and more behind one server."
 readme = "README.md"
@@ -10,12 +10,13 @@ authors = [{ name = "Osmo" }]
 dependencies = ["mcp>=2,<3"]
 
 [project.urls]
-Homepage = "https://github.com/osmo-media/film-set-mcp"
+Homepage = "https://github.com/osmo-media/osmo-film-set-mcp"
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
 
 [project.scripts]
+osmo-film-set-mcp = "film_set_mcp.server:main"
 film-set-mcp = "film_set_mcp.server:main"
 film-set = "film_set_mcp.cli:main"
 

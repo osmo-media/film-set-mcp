@@ -34,6 +34,7 @@ def film_set() -> config.FilmSet:
     global _set
     if _set is None:
         _set = config.load()
+    _set.find_cameras()
     return _set
 
 

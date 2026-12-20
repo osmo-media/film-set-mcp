@@ -59,7 +59,7 @@ Change (only in operate mode):
 
 ## Safety
 
-- **Read only by default.** In `observe` mode the agent cannot change anything. A person turns on `operate` in the config file. The agent cannot.
+- **Read only by default.** In `observe` mode the agent cannot change anything. A person turns on `operate` in the server's settings. The agent cannot.
 - **Nothing changes while rolling**, except the text that labels the clip (scene, take and so on).
 - **Some things are never reachable, in any mode:** erase, format, delete, firmware, licenses, network and WiFi settings, power. The ARRI driver does not even learn the command that wipes a card.
 - **Every change is read back from the device.** Results carry `confirmed`, and the agent is told never to report a change that was not confirmed.
@@ -71,28 +71,50 @@ should be in the room.
 
 ## Install
 
-Needs Python 3.11 or newer and [uv](https://docs.astral.sh/uv/).
+One line. Needs [uv](https://docs.astral.sh/uv/) (`brew install uv`).
+
+Claude Code:
 
 ```sh
-git clone https://github.com/osmo-media/film-set-mcp && cd film-set-mcp
+claude mcp add osmo-film-set --scope user -- uvx --from git+https://github.com/osmo-media/osmo-film-set-mcp osmo-film-set-mcp
+```
+
+Any other MCP client (Claude Desktop, Cursor and so on), in its MCP config:
+
+```json
+{
+  "mcpServers": {
+    "osmo-film-set": {
+      "command": "uvx",
+      "args": ["--from", "git+https://github.com/osmo-media/osmo-film-set-mcp", "osmo-film-set-mcp"]
+    }
+  }
+}
+```
+
+That is all. There is no account and nothing to sign in to. The server runs on
+your computer, because it has to be on the same network as the cameras.
+
+With no setup it looks for cameras on your network the first time it is asked,
+names them A, B, C, and starts read only. To go further:
+
+| Setting | What it does |
+|---|---|
+| `FILM_SET_CAMERAS=A=192.168.1.50,B=192.168.1.51` | name the cameras yourself instead of searching |
+| `FILM_SET_MODE=operate` | let the agent change settings and roll. Leave it out to stay read only. |
+| `~/.config/film-set/config.toml` | the full setup, lights included. See [config.example.toml](config.example.toml). |
+
+With Claude Code, pass settings with `-e`, for example
+`claude mcp add osmo-film-set -e FILM_SET_MODE=operate -- uvx ...`.
+
+### From source
+
+```sh
+git clone https://github.com/osmo-media/osmo-film-set-mcp && cd osmo-film-set-mcp
 uv venv --python 3.12 && uv pip install -e '.[dev]'
 .venv/bin/python -m pytest          # runs against a stand-in camera, no hardware needed
-```
-
-Find your camera and write the config:
-
-```sh
-.venv/bin/film-set discover
-mkdir -p ~/.config/film-set && cp config.example.toml ~/.config/film-set/config.toml
-# edit the host in that file, then:
+.venv/bin/film-set discover         # the same reads from a terminal
 .venv/bin/film-set status
-.venv/bin/film-set check
-```
-
-Add it to an MCP client. For Claude Code:
-
-```sh
-claude mcp add film-set -- /path/to/film-set-mcp/.venv/bin/film-set-mcp
 ```
 
 ## ARRI cameras

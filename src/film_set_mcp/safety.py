@@ -41,7 +41,7 @@ def require_operate(mode: str, what: str) -> None:
     if mode != OPERATE:
         raise Refused(
             f"{what} is blocked: the server is in '{mode}' mode (read only). "
-            "A person has to set mode = \"operate\" in the config to allow changes."
+            "A person has to turn on operate mode (FILM_SET_MODE=operate, or mode in the config file) to allow changes."
         )
 
 
