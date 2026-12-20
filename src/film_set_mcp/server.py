@@ -138,7 +138,7 @@ def camera_variables(pattern: str, camera: str | None = None) -> dict:
 
 
 @mcp.tool()
-def camera_set(setting: str, value: str, camera: str | None = None) -> dict:
+def camera_set(setting: str, value: str | float | bool, camera: str | None = None) -> dict:
     """Change one camera setting. Needs operate mode. Refused while recording, except clip metadata text.
 
     setting: fps, shutter_angle, ei, white_balance, tint, nd, scene, take, production, director, operator.
@@ -154,7 +154,7 @@ def camera_record(action: str, camera: str | None = None) -> dict:
 
 
 @mcp.tool()
-def camera_set_variable(name: str, value: str, camera: str | None = None) -> dict:
+def camera_set_variable(name: str, value: str | float | bool, camera: str | None = None) -> dict:
     """Write a driver-native variable that camera_set does not cover. Needs operate mode.
 
     Network, password, license, erase, format, firmware and power variables are always refused.
