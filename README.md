@@ -19,14 +19,15 @@ own sets.
 
 | Area | Driver | State |
 |---|---|---|
-| Camera | `arri-webremote`: ARRI AMIRA and ALEXA Mini | Reading and changing settings tested on a real AMIRA. Record start and stop are unit tested. On a real camera only a refusal has been seen so far, not a successful roll. ALEXA Mini not yet tried. |
+| Camera | `arri-webremote`: ARRI AMIRA and ALEXA Mini | Tested on a real AMIRA: reading, changing settings, record start and stop, roll and cut with the take log. ALEXA Mini not yet tried. |
 | Lights | Art-Net: any DMX light through an Art-Net node | Packet layout unit tested. Not yet run against a real light. |
 | RED, Sony, Blackmagic, Canon | planned | Each is one new driver. See [CONTRIBUTING](CONTRIBUTING.md). |
 | Sound, video village, LED walls, the building | planned | |
 
 Tested on an AMIRA over WiFi: finding the camera on the network, full status,
 the clip list, alerts, and changing then restoring shutter angle, EI, white
-balance, tint, ND, frame rate, scene and take.
+balance, tint, ND, frame rate, scene and take, rolling and cutting, and the
+refusal to change a setting while rolling.
 
 ## What an agent can do
 
@@ -127,7 +128,7 @@ home for ARRI support here.
 - **The Web Remote has no login.** Anyone on the same network as the camera can change its settings.
 - **It hands out WiFi passwords.** The camera's status includes, in clear text, the password of the WiFi network it joined and its own hotspot password. This server redacts them. Other software on your network will not. Prefer a network you control, and turn the camera's WiFi off when you are done.
 - **No picture.** The Web Remote carries no image, live or still. An agent can read the camera but cannot see the frame. That needs SDI capture or CAP.
-- **Do not hammer it.** In testing, about eight changes a second for a minute (frame rate among them) left an AMIRA out of standby, sitting idle with a timecode message on screen. The driver now leaves at least 0.3 seconds between writes. Treat frame rate changes with care.
+- **Do not hammer it.** In testing, about eight changes a second for a minute (frame rate among them) left an AMIRA out of standby and refusing to roll until it was power cycled. The driver now leaves at least 0.3 seconds between writes. Treat frame rate changes with care.
 
 ## Adding a device
 

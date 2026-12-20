@@ -198,7 +198,10 @@ class ArriWebRemote:
         self._pace()
         reply = self._request("/call.cgi", {"command": entry["id"], "set": {}})
         result = reply.get("result")
-        # A real AMIRA that would not roll answered {"result": 7, "error": "Unknown error"}.
-        if reply.get("error") or (isinstance(result, (int, float)) and -1000 < result < 0):
-            raise WebRemoteError(f"camera rejected {command}: {reply.get('error') or result}")
+        # The reply does not say whether a command worked. A real AMIRA answered a start that
+        # worked with error "Operation started.", a stop that worked with result 2 and
+        # "Unknown error", and a start it refused with result 7 and "Unknown error".
+        # Callers must read the camera's state back to know what happened.
+        if isinstance(result, (int, float)) and -1000 < result < 0:
+            raise WebRemoteError(f"camera rejected {command}: {reply}")
         return reply

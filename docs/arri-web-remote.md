@@ -74,11 +74,20 @@ The 23rd is MediumErase (wipe a card). The driver skips it while reading the
 app, so nothing here can call it. The driver only uses RecordingStart and
 RecordingStop.
 
-RecordingStart has been sent to a real AMIRA once, while the camera was stuck
-out of standby (see below). The camera refused it with
-`{"result": 7, "commandId": ..., "commandName": "RecordingStart", "error": "Unknown error"}`
-and wrote nothing. The driver treats any reply carrying `error` as a refusal.
-A successful start and stop have not been seen on a real camera yet. **seen** (refusal only)
+RecordingStart and RecordingStop work on a real AMIRA: a 5 second clip was
+rolled and cut over WiFi, and roll and cut through the take log were run after
+it. **seen**
+
+The reply to a command does not tell you whether it worked. Seen on the AMIRA:
+
+| What happened | Reply |
+|---|---|
+| start, camera rolled | `error: "Operation started."` |
+| stop, camera stopped | `result: 2, error: "Unknown error"` |
+| start, camera refused (stuck out of standby) | `result: 7, error: "Unknown error"` |
+
+So the driver ignores the reply and reads `MajorState` back until it shows
+`REC` or `STBY`. If it never does, the result carries `confirmed: false`.
 
 ## Rapid changes
 
@@ -87,7 +96,8 @@ tint, ND, frame rate and the night style toggle in a loop) left the test AMIRA
 with `MajorState` at `IDLE` instead of `STBY` and `MessageEventTCRestoreIsActive`
 set. Every setting read back at its original value and no writable variable
 differed from before, but the camera did not return to standby on its own in
-the minutes it was watched. The cause is not pinned down. Timecode was set to
+the twenty minutes it was watched, and it refused to roll. A power cycle
+brought it back to standby. The cause is not pinned down. Timecode was set to
 regenerate from an external source that was not connected, which may be part
 of it. The driver now spaces writes at least 0.3 seconds apart and reports the
 state as `busy`. **seen**

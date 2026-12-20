@@ -209,10 +209,8 @@ def test_roll_needs_operate_mode(fake, tmp_path):
     assert fake.calls == []
 
 
-def test_a_refused_command_is_an_error_not_a_success(fake):
-    from film_set_mcp.devices.arri.webremote import WebRemoteError
+def test_a_refused_roll_is_reported_as_not_confirmed(fake):
     c = cam(fake)
     c.status()
-    fake.refuse_calls = True
-    with pytest.raises(WebRemoteError):
-        c.remote.call("RecordingStart")
+    fake.refuse_calls = True                                 # camera answers but does not roll
+    assert c.record("start")["confirmed"] is False
