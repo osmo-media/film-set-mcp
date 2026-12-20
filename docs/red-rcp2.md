@@ -62,10 +62,30 @@ Ad-Hoc mode makes the camera its own hotspot instead. **read**
 - `CLIP_NAME` is the clip being written while rolling. In standby it is the
   name the next clip will get. **seen**
 
+## Clips
+
+`{"type": "rcp_get_clip_list"}` returns `rcp_cur_clip_list` with one entry per
+clip: name, date, frame count, duration, frame rates, codec, resolution, ISO,
+white balance and start and end timecode. **seen**
+
+## Files and cloud upload
+
+- The camera can upload its own footage to Frame.io or to S3 (which also takes
+  a custom endpoint, for S3-compatible storage), set up under
+  `Menu > Communication > Cloud Upload`. **read**
+- The `CLOUD_UPLOAD_*` parameters report whether upload is on, the service, the
+  connection status and how many clips are still waiting. The driver reads
+  them, puts them under `upload` in the status, and raises an alert when upload
+  is on but not connected, or when clips are still going up. **seen** with
+  upload off. The status text while connected and uploading has not been seen,
+  so the "not connected" alert is a **guess** about which words mean healthy.
+- The camera also runs an FTPS file server on port 21 for pulling clips
+  (`Menu > Communication > FTPS` shows the login). The driver does not use it. **seen** (port answers and asks for a login)
+
 ## Not done yet
 
-- The clip list. RCP2 has one. The driver does not read it yet, only the clip count.
 - Audio levels.
+- Pulling files off the camera.
 - KOMODO-X and V-RAPTOR. Same protocol by RED's account, not tried here.
 - The camera can also be shut down, restarted and its media formatted over
   RCP2. The driver has no path to any of those.

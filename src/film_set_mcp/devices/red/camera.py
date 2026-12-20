@@ -36,7 +36,9 @@ _STATUS = ["CAMERA_INFO", "RECORD_STATE", "PROJECT_FRAME_RATE", "EXPOSURE_INTEGR
            "MEDIA_TIME_REMAINING", "MEDIA_CLIP_COUNT", "MEDIA_CAPACITY", "MEDIA_MODEL_NUMBER", "CLIP_NAME",
            "POWER_IN_ACTIVE", "POWER_IN_VOLTAGE_0", "POWER_IN_PERCENT_0", "POWER_IN_PRESENT_0",
            "POWER_IN_VOLTAGE_1", "POWER_IN_PERCENT_1", "POWER_IN_PRESENT_1", "TEMPERATURE_LEVEL",
-           "LENS_BRAND", "LENS_FOCAL_LENGTH", "APERTURE", "LENS_FOCUS_DISTANCE", "CAMERA_ID", "SLATE_CAMERA_POS"]
+           "LENS_BRAND", "LENS_FOCAL_LENGTH", "APERTURE", "LENS_FOCUS_DISTANCE", "CAMERA_ID", "SLATE_CAMERA_POS",
+           "CLOUD_UPLOAD_ENABLE", "CLOUD_UPLOAD_SERVICE", "CLOUD_UPLOAD_STATUS", "CLOUD_UPLOAD_CLIPS_REMAINING",
+           "CLOUD_UPLOAD_UPLOAD_REMAINING", "CLOUD_UPLOAD_TIME_REMAINING", "CLOUD_UPLOAD_UPLOAD_SPEED_MBPS"]
 
 # Wire values the camera reports for itself (from its own type tables).
 _REC = {0: "standby", 1: "recording", 2: "busy", 3: "prerecord", 4: "busy"}
@@ -148,6 +150,7 @@ class RedCamera(Camera):
             "lens": {"name": self._text(got, "LENS_BRAND"), "iris": self._text(got, "APERTURE"),
                      "focus": self._text(got, "LENS_FOCUS_DISTANCE"), "zoom": self._text(got, "LENS_FOCAL_LENGTH")},
             "audio": None,
+            "upload": self._upload(got),
             "metadata": {k: c[k] for k in ("scene", "take", "production", "director", "operator")},
         }
 
@@ -172,9 +175,50 @@ class RedCamera(Camera):
             out[name] = item
         return out
 
+    @staticmethod
+    def _seconds(row: dict):
+        try:
+            return round(int(row["num_frames"]) / (row["project_fps_num"] / 1001), 1)
+        except (KeyError, TypeError, ValueError, ZeroDivisionError):
+            return None
+
     def clips(self) -> list[dict]:
-        # RCP2 has a clip list, but it has not been read on a camera with media in it yet.
-        return []
+        def clean(text):
+            return re.sub(r"&\w+;", "", str(text)).strip() if text is not None else None
+        out = []
+        for row in self.remote.clip_list():
+            out.append({
+                "card": "1",
+                "name": row.get("clip_name"),
+                "short_name": row.get("display_clip_name"),
+                "date": row.get("clip_date"),
+                "frames": int(row["num_frames"]) if str(row.get("num_frames", "")).isdigit() else None,
+                "seconds": self._seconds(row),
+                "duration": row.get("duration"),
+                "fps": clean(row.get("sensor_fps_str_abbr")),
+                "project_rate": clean(row.get("project_fps_abbr")),
+                "codec": row.get("compression"),
+                "resolution": row.get("format"),
+                "ei": clean(row.get("iso_abbr")),
+                "white_balance": clean(row.get("kelvin_abbr")),
+                "start_timecode": row.get("tod_start_timecode"),
+                "end_timecode": row.get("tod_end_timecode"),
+            })
+        return out
+
+    def _upload(self, got: dict) -> dict:
+        """The camera's own cloud upload (Frame.io or S3): whether it is on and how much is still waiting."""
+        on = bool(self._raw(got, "CLOUD_UPLOAD_ENABLE"))
+        waiting = self._raw(got, "CLOUD_UPLOAD_CLIPS_REMAINING")
+        return {
+            "enabled": on,
+            "service": self._text(got, "CLOUD_UPLOAD_SERVICE"),
+            "status": self._text(got, "CLOUD_UPLOAD_STATUS"),
+            "clips_waiting": waiting if isinstance(waiting, int) else None,
+            "size_waiting": self._text(got, "CLOUD_UPLOAD_UPLOAD_REMAINING"),
+            "time_remaining": self._text(got, "CLOUD_UPLOAD_TIME_REMAINING"),
+            "speed": self._text(got, "CLOUD_UPLOAD_UPLOAD_SPEED_MBPS"),
+        }
 
     def alerts(self) -> list[dict]:
         got = self._read_all()
@@ -198,6 +242,15 @@ class RedCamera(Camera):
         for p in self._power(got):
             if p["percent"] is not None and p["percent"] <= 15:
                 out.append(alert("warning", "power_low", f"Power input {p['input']} is at {p['percent']}%."))
+        up = self._upload(got)
+        if up["enabled"]:
+            if (up["status"] or "").lower() not in ("connected", "uploading", "idle", "ready"):
+                out.append(alert("warning", "upload_not_connected",
+                                 f"Cloud upload is on but {up['service']} is '{up['status']}'. Takes are not going up."))
+            if up["clips_waiting"]:
+                out.append(alert("info", "upload_pending",
+                                 f"{up['clips_waiting']} clip(s) ({up['size_waiting']}) still uploading to {up['service']}. "
+                                 "Do not pull or format the card yet."))
         c = self._common(got)
         rate = self._raw(got, "PROJECT_FRAME_RATE")
         fps_raw = self._raw(got, "SENSOR_FRAME_RATE")

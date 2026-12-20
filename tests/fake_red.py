@@ -32,6 +32,9 @@ def default_params() -> dict:
         "SLATE_TAKE": num(1, "1", min=1, max=999, divider=1),
         "SLATE_PRODUCTION": txt(""), "SLATE_DIRECTOR": txt(""), "SLATE_CAMERA_OPERATOR": txt(""),
         "MEDIA_FORMAT": num(0, ""),
+        "CLOUD_UPLOAD_ENABLE": num(0, "Off"), "CLOUD_UPLOAD_SERVICE": num(0, "Frame.io"),
+        "CLOUD_UPLOAD_STATUS": num(0, "Disconnected"), "CLOUD_UPLOAD_CLIPS_REMAINING": num(0, "0"),
+        "CLOUD_UPLOAD_UPLOAD_REMAINING": num(0, "0 MB"),
     }
 
 
@@ -42,6 +45,11 @@ class FakeRed:
         self.params = default_params()
         self.sets: list[tuple] = []
         self.ignore_record = False
+        self.clip_rows = [{"index": 0, "clip_name": "A001_C001_FAKE", "display_clip_name": "A001_C001",
+                           "clip_date": "2026-01-01", "num_frames": "240", "project_fps_num": 24000,
+                           "duration": "00:00:10:00", "sensor_fps_str_abbr": "23.98", "project_fps_abbr": "23.98",
+                           "compression": "R3D MQ", "format": "6144x3240", "iso_abbr": "800", "kelvin_abbr": "5600",
+                           "tod_start_timecode": "01:00:00:00", "tod_end_timecode": "01:00:10:00"}]
         fake = self
 
         def answer(ws, ident):
@@ -69,6 +77,8 @@ class FakeRed:
                     ws.send(json.dumps({"type": "rcp_config"}))
                 elif kind == "rcp_get":
                     answer(ws, msg["id"])
+                elif kind == "rcp_get_clip_list":
+                    ws.send(json.dumps({"type": "rcp_cur_clip_list", "clip_list_status": 1, "clip_list": fake.clip_rows}))
                 elif kind == "rcp_get_parameters":
                     ws.send(json.dumps({"type": "rcp_cur_parameters", "parameters": ["RCP_PARAM_" + k for k in fake.params]}))
                 elif kind == "rcp_set":

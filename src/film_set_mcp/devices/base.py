@@ -13,7 +13,8 @@ maps its camera onto these names and units:
 
 status() returns a dict with these top-level keys (None where a camera has
 no such thing): camera, state, recording, can_record, image, timecode, media,
-power, temperature, lens, audio, metadata.
+power, temperature, lens, audio, metadata. A camera that uploads its own
+footage adds upload (enabled, service, status, clips_waiting).
 """
 
 from __future__ import annotations

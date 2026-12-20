@@ -288,3 +288,15 @@ def test_two_brands_roll_together(fake, red, tmp_path):
     assert r["all_rolling"] and sorted(r["rolling"]) == ["A", "B"]
     assert log.cut(cams, safety.OPERATE)["all_stopped"]
     assert "| 5 | 2 | A |" in log.report() and "| 5 | 2 | B |" in log.report()
+
+
+def test_red_clip_list_and_upload_warnings(red):
+    c = redcam(red)
+    clip = c.clips()[0]
+    assert clip["name"] == "A001_C001_FAKE" and clip["frames"] == 240 and clip["seconds"] == 10.0
+    assert c.status()["upload"]["enabled"] is False and c.alerts() == []
+    red.params["CLOUD_UPLOAD_ENABLE"]["raw"] = 1
+    assert [a["code"] for a in c.alerts()] == ["upload_not_connected"]
+    red.params["CLOUD_UPLOAD_STATUS"]["text"] = "Connected"
+    red.params["CLOUD_UPLOAD_CLIPS_REMAINING"]["raw"] = 3
+    assert [a["code"] for a in c.alerts()] == ["upload_pending"]

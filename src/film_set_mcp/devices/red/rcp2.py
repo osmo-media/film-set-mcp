@@ -104,3 +104,19 @@ class Rcp2:
                 if msg.get("type") == "rcp_cur_parameters":
                     return [p.removeprefix("RCP_PARAM_") for p in msg.get("parameters", [])]
         raise Rcp2Error("the camera did not list its parameters")
+
+    def clip_list(self) -> list[dict]:
+        """The clips on the media, as the camera lists them."""
+        with self._session() as ws:
+            ws.send(json.dumps({"type": "rcp_get_clip_list"}))
+            deadline = time.time() + max(self.timeout, 8.0)
+            while time.time() < deadline:
+                try:
+                    msg = json.loads(ws.recv(timeout=0.5))
+                except TimeoutError:
+                    continue
+                if msg.get("type") == "rcp_cur_clip_list":
+                    if msg.get("clip_list_status") == 0:      # still loading, another message follows
+                        continue
+                    return msg.get("clip_list") or []
+        raise Rcp2Error("the camera did not send its clip list")

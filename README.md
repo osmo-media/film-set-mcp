@@ -21,7 +21,7 @@ own sets.
 |---|---|---|
 | Camera | `arri-webremote`: ARRI AMIRA and ALEXA Mini | Tested on a real AMIRA: reading, changing settings, record start and stop, roll and cut with the take log. ALEXA Mini not yet tried. |
 | Lights | Art-Net: any DMX light through an Art-Net node | Packet layout unit tested. Not yet run against a real light. |
-| Camera | `red-rcp2`: RED KOMODO, and by RED's account KOMODO-X and V-RAPTOR | Tested on a real KOMODO 6K: reading, changing settings, record start and stop. No clip list yet, only the clip count. |
+| Camera | `red-rcp2`: RED KOMODO, and by RED's account KOMODO-X and V-RAPTOR | Tested on a real KOMODO 6K: reading, changing settings, record start and stop, the clip list, and the camera's cloud upload status (seen with upload off only). |
 | Sony, Blackmagic, Canon | planned | Each is one new driver. See [CONTRIBUTING](CONTRIBUTING.md). |
 | Sound, video village, LED walls, the building | planned | |
 
@@ -45,7 +45,7 @@ Read (always allowed):
 | `camera_status` | state, image settings, timecode, media, power, heat, lens, audio, clip metadata |
 | `camera_settings` | what can be changed, and the allowed values |
 | `camera_clips` | the clips on the cards |
-| `camera_alerts` | what a crew member should know right now |
+| `camera_alerts` | what a crew member should know right now, including takes still uploading on cameras that send footage to the cloud themselves |
 | `camera_variables` | the camera's own readings by name, for anything the above leaves out |
 | `take_log`, `take_report` | every take so far, and the camera report as a table |
 | `lights_list` | the lights and what each can do |
