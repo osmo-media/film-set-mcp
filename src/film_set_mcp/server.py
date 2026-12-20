@@ -15,7 +15,7 @@ from .devices.arri.discover import discover
 from .devices.arri.webremote import WebRemoteError
 
 mcp = MCPServer(
-    "film-set",
+    "osmo-film-set",
     title="Osmo Film Set",
     instructions=(
         "Osmo Film Set MCP. Start with set_overview. Reading is always allowed. Changing a "
